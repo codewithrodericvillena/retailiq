@@ -1,0 +1,46 @@
+/** Display formatting. The sources carry one currency; change it here. */
+const CURRENCY = 'USD';
+const LOCALE = 'en-US';
+
+const wholeMoney = new Intl.NumberFormat(LOCALE, {
+  style: 'currency', currency: CURRENCY, maximumFractionDigits: 0,
+});
+const exactMoney = new Intl.NumberFormat(LOCALE, { style: 'currency', currency: CURRENCY });
+const compactMoney = new Intl.NumberFormat(LOCALE, {
+  style: 'currency', currency: CURRENCY, notation: 'compact', maximumFractionDigits: 1,
+});
+const count = new Intl.NumberFormat(LOCALE);
+const percent = new Intl.NumberFormat(LOCALE, {
+  style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1,
+});
+const day = new Intl.DateTimeFormat(LOCALE, { dateStyle: 'medium', timeZone: 'UTC' });
+const shortDay = new Intl.DateTimeFormat(LOCALE, {
+  month: 'short', day: 'numeric', timeZone: 'UTC',
+});
+const month = new Intl.DateTimeFormat(LOCALE, {
+  month: 'short', year: 'numeric', timeZone: 'UTC',
+});
+const moment = new Intl.DateTimeFormat(LOCALE, { dateStyle: 'medium', timeStyle: 'short' });
+
+const MISSING = '—';
+
+export const formatMoney = (value: number) => wholeMoney.format(value);
+export const formatCompactMoney = (value: number) => compactMoney.format(value);
+export const formatExactMoney = (value: number | null) =>
+  value === null ? MISSING : exactMoney.format(value);
+export const formatCount = (value: number) => count.format(value);
+export const formatPercent = (value: number | null) =>
+  value === null ? MISSING : percent.format(value);
+
+export const formatDate = (isoDate: string) => day.format(new Date(isoDate));
+export const formatShortDate = (isoDate: string) => shortDay.format(new Date(isoDate));
+export const formatMonth = (isoDate: string) => month.format(new Date(isoDate));
+export const formatDateRange = (start: string, end: string) =>
+  `${formatDate(start)} – ${formatDate(end)}`;
+export const formatTimestamp = (isoTimestamp: string) => moment.format(new Date(isoTimestamp));
+
+/** Fractional change, or null when there is no positive base to compare against. */
+export function relativeChange(current: number, previous: number | null): number | null {
+  if (previous === null || previous <= 0) return null;
+  return (current - previous) / previous;
+}

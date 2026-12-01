@@ -1,0 +1,22 @@
+.page,
+.report,
+.refreshing {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+}
+
+/* The previous figures stay in place, dimmed, while new ones load. */
+.refreshing {
+  opacity: 0.55;
+}
+
+.heading {
+  font-size: var(--text-heading);
+}
+
+.scope {
+  margin-bottom: calc(-1 * var(--space-3));
+  font-size: var(--text-table);
+  color: var(--color-text-muted);
+}

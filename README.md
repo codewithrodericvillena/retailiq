@@ -1,0 +1,114 @@
+# RetailIQ
+
+**Turning retail data into business intelligence.**
+
+A retail data warehouse built on PostgreSQL with a Bronze, Silver and Gold (Medallion) pipeline
+and a star schema.
+
+## Status
+
+| Part | State |
+|------|-------|
+| Simulated source systems (POS, e-commerce, inventory, master data) | Built |
+| Bronze, Silver, Gold layers with incremental loading | Built |
+| Star schema with SCD Type 2 dimensions | Built |
+| Data quality gate and rejected-record quarantine | Built |
+| Reporting mart and report API | Built for the executive overview |
+| Web dashboard: executive overview | Built |
+| Web dashboard: sales, customers, inventory, stores, finance | Planned |
+| Power BI report, dbt, scheduling, Docker | Planned |
+
+The data is generated, not real. The generator also injects bad records and writes control totals,
+so the tests can show that warehouse figures match the sources to the cent.
+
+## Requirements
+
+- Python 3.12 or later
+- PostgreSQL 16 or later (developed on 18), with a role that may create databases
+- Node.js 22.22+, 24.15+ or 26+, for the dashboard (developed on 26)
+
+## Setup (Windows PowerShell)
+
+```powershell
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -e ".[dev]"
+Copy-Item .env.example .env      # then set PGPASSWORD in .env
+```
+
+## Run the pipeline
+
+```powershell
+.venv\Scripts\python.exe -m retailiq generate    # 24 months of source files in data/landing
+.venv\Scripts\python.exe -m retailiq init-db     # create the database and schema
+.venv\Scripts\python.exe -m retailiq ingest      # files -> bronze
+.venv\Scripts\python.exe -m retailiq transform   # bronze -> silver -> gold, quality gated
+```
+
+`ingest` and `transform` are safe to repeat: loaded files are skipped and loads are keyed upserts.
+To load new data, add a batch folder under `data/landing` and run both again.
+`generate` will not write into a folder that already has files.
+`init-db` is also safe to repeat; run it again after updating the code to create new objects.
+
+## Run the dashboard
+
+```powershell
+cd web
+npm install
+npm run build
+cd ..
+.venv\Scripts\python.exe -m retailiq serve      # http://127.0.0.1:8000
+```
+
+The server listens on this computer only. It has no sign-in, so do not expose it to a network.
+
+For front-end development, keep `serve` running and start `npm run dev` in `web`; Vite serves the
+app with live reload and forwards `/api` to port 8000.
+
+## Check a load
+
+```sql
+SELECT * FROM etl.pipeline_run ORDER BY run_id DESC;
+SELECT * FROM etl.dq_result WHERE failed_count > 0 ORDER BY run_id DESC, severity;
+SELECT entity, reason, count(*) FROM silver.rejected_record GROUP BY 1, 2 ORDER BY 1, 2;
+```
+
+## When a run fails
+
+Nothing from a failed run reaches Silver or Gold. The error and `etl.pipeline_run.error_message`
+name the failed check and the main reject reasons. The run's files stay pending, so the next
+`transform` includes them again, even if a corrected file has been added.
+
+If a delivered file is wrong, set it aside before running again. Bronze keeps its contents.
+
+```sql
+SELECT file_id, relative_path FROM bronze.ingested_file WHERE processed_run_id IS NULL;
+
+-- Record the file against the failed run so later runs skip it.
+UPDATE bronze.ingested_file SET processed_run_id = :failed_run_id WHERE file_id = :file_id;
+```
+
+## Tests
+
+```powershell
+.venv\Scripts\python.exe -m pytest
+cd web; npm test; npm run lint; npm run typecheck
+```
+
+Integration tests create and drop their own `retailiq_test_*` databases. They are skipped, with
+the reason shown, when PostgreSQL is not reachable.
+
+## Layout
+
+```
+src/retailiq/      generator, bronze ingestion, pipeline runner, report API, CLI
+sql/schema/        tables, functions, procedures and the reporting mart
+sql/silver/        cleaning, validation, de-duplication
+sql/gold/          dimensions, facts and the mart refresh
+sql/analytics/     report queries
+sql/quality_checks.sql
+web/src/ui/        generic interface components
+web/src/domain/    retail components
+web/src/pages/     one folder per dashboard page
+tests/
+docs/architecture.md   data model, lineage, quality rules, design decisions
+```
