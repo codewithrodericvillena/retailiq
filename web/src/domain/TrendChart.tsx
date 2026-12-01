@@ -35,7 +35,14 @@ export default function TrendChart({
           // Keeps the first and last date labels clear of the value axis and the edge.
           padding={{ left: 28, right: 20 }}
         />
-        <YAxis tickFormatter={formatCompactMoney} tickLine={false} axisLine={false} width={64} />
+        <YAxis
+          // Round steps such as 10M and 20M rather than equal slices of the maximum.
+          niceTicks="snap125"
+          tickFormatter={formatCompactMoney}
+          tickLine={false}
+          axisLine={false}
+          width={64}
+        />
         <Tooltip
           isAnimationActive={false}
           content={({ active, payload }) => {

@@ -10,16 +10,12 @@
 
 .button:hover {
   background: var(--color-brand-tint);
+  border-color: var(--color-brand);
 }
 
 .button:active {
-  border-color: var(--color-brand);
-}
-
-.button[aria-pressed='true'] {
-  background: var(--color-brand);
-  border-color: var(--color-brand);
-  color: var(--color-surface);
+  background: var(--color-brand-tint);
+  transform: translateY(1px);
 }
 
 .button:disabled {

@@ -1,0 +1,94 @@
+# Interface and code review
+
+A review of the executive overview against third-party design and engineering skills, carried out
+before the sales analytics page was built. Both pages follow the result.
+
+Severity: **P1** breaks the experience or exposes data, **P2** noticeable, **P3** polish.
+
+## Findings and fixes
+
+| # | Severity | Finding | Raised by | Fix |
+|---|----------|---------|-----------|-----|
+| 1 | P1 | A failed background refresh replaced a loaded report with an error screen | harden, code review | The report stays, with a warning and a retry |
+| 2 | P2 | No check on the `Host` header, so a web page could reach the local API by DNS rebinding | security scan | Only `127.0.0.1` and `localhost` are served |
+| 3 | P2 | No security response headers | security scan | Content security policy, `nosniff`, frame denial, no referrer |
+| 4 | P2 | Coloured stripe on the headline figure, a banned pattern | impeccable, frontend design | Removed |
+| 5 | P2 | Every section boxed as a card | impeccable, design taste, layout | Sections separated by rules and space |
+| 6 | P2 | 13 px captions and type sizes too close together | typeset, polish | Five sizes, none below 14 px |
+| 7 | P2 | The pressed "Show as table" button did not say how to go back | clarify | Reads "Show table" or "Show chart" |
+| 8 | P2 | Filters could be reset only from the empty state | critique | "Reset filters" appears once a filter changes |
+| 9 | P2 | A hung request left the loading placeholder forever | harden | Requests time out after 30 seconds |
+| 10 | P2 | Chart keys and share bars risked vanishing in Windows contrast themes | harden | Preserved; checked with forced colours |
+| 11 | P2 | A currency symbol in every table cell | design engineering | Unit named once, in the column header |
+| 12 | P3 | Pure white surfaces | impeccable, frontend design | Neutrals carry a trace of the brand green |
+| 13 | P3 | "pts", "Avg. order" and a dash for missing values | clarify, impeccable | "points", "Average order", "n/a" |
+| 14 | P3 | Errors came in two different shapes | API design | One shape, `{"error": {"code", "message"}}` |
+| 15 | P3 | API documentation pages exposed and loading outside scripts | security scan | Turned off |
+| 16 | P3 | No compression or asset caching | optimize | Gzip; hashed assets cached |
+| 17 | P3 | Headings could leave single words on a line; loading text without an ellipsis | web interface guidelines | Balanced headings; ellipsis added |
+| 18 | P3 | Type assertions where a check would do | TypeScript patterns | Values are looked up in their option lists |
+
+### Found while building the sales page
+
+| Finding | Found by | Fix |
+|---------|----------|-----|
+| A section and its table had the same accessible name | Page tests | Distinct names |
+| A newly chosen sort column kept the previous direction | Code review | Starts with the largest values |
+| The top ten products were clipped to seven by an inner scroll box | Browser screenshot | Only long trend tables scroll inside a box |
+| Large peso amounts broke across two lines on phones | Browser screenshot | Wider minimum column |
+| Chart axis steps such as ₱9.5M | Browser screenshot | Round steps |
+| Sales breakdown query took 1.43 s and the trend query 0.65 s | SQL review, then query plans | Rows reduced before grouping: 0.38 s and 0.05 s |
+
+## Measured results
+
+Measured on the development PC against two years of generated data.
+
+| Check | Result |
+|-------|--------|
+| Automated accessibility scan (axe), both pages, three widths | No violations |
+| Horizontal scrolling from 320 px to 1440 px | None |
+| Touch targets under 44 px | None |
+| Text and control contrast, 21 token pairs | All meet WCAG AA |
+| Chart colour check (colour-vision separation and contrast) | Pass |
+| Design anti-pattern detector (`impeccable detect`) on source and build | No findings; it did flag a test page with planted faults |
+| Largest contentful paint / layout shift, local server | At most 1.08 s / 0.06 |
+| Warehouse data quality audit, sales lines | 17 of 17 checks pass |
+| Warehouse data quality audit, customers | 3 of 4: the 23 failures are invalid emails the pipeline blanks on purpose |
+| Dependency audit (`npm audit`, `pip-audit`) | No known vulnerabilities |
+
+## Advice not followed
+
+| Advice | Source | Reason |
+|--------|--------|--------|
+| Continuous micro-animations and motion library | design taste | The project standards rule out excessive animation |
+| Replace the typeface with Geist or Satoshi | design taste | IBM Plex Sans is established and covers tabular figures and ₱ |
+| No barrel files | React performance practices | The frontend conventions ask for them at layer boundaries; the build removes unused code |
+| Title Case headings | web interface guidelines | The product uses sentence case consistently |
+| Convert colours to OKLCH | impeccable | Changes notation, not what the reader sees |
+| Dark theme | several | Not requested, and the logo is drawn for light backgrounds |
+| Virtualise tables | web interface guidelines | The longest report table has 58 rows; daily trend tables scroll |
+| Index every fact foreign key | database schema | Reports read the marts; add indexes when a query plan calls for one |
+| Index and partition suggestions from the SQL review script | senior data engineer | Pattern-based; the plans showed the date index suffices at this size |
+
+## Skills used
+
+| Skill source | Used |
+|--------------|------|
+| `taste` | critique, audit, impeccable, layout, typeset, harden, polish, clarify, distill, adapt, optimize; opening section of design-taste-frontend |
+| `builder-skills` | critique, audit, normalize, extract, code review, security scan, API design, React performance, web interface guidelines, frontend design, test writing, design foundations; database schema and TypeScript patterns in part |
+| `frontend-doctor` | Component, review, responsive and performance guidance |
+| `frontend-convention-skills` | General, React, React architecture, accessibility |
+| `design-engineering-skill` | Layout, typography, colour, chart and review references; project inspector, guidance tool and token validator |
+| `senior-data-engineer` | Modelling guidance and the SQL review script |
+| `data-quality-auditor` | Quality dimensions and the check runner |
+
+Skills for landing pages, brand kits, image generation, mobile apps, motion effects and specific
+visual styles were not applied: they do not fit a data dashboard. The Node.js conventions do not
+apply, as the server is written in Python.
+
+The critique and audit skills ask for scores from independent reviewers. This review had a single
+reviewer, so no scores are given.
+
+## Not checked
+
+Firefox, Safari, physical phones, screen readers and a usability test with real users.

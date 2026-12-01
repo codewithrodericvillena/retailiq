@@ -2,13 +2,30 @@
 
 export type Comparison = 'previous_year' | 'previous_period';
 
+export type Grain = 'day' | 'month' | 'year';
+
 export type DateRange = { start: string; end: string };
 
 export type Dataset = {
   first_date: string | null;
   last_date: string | null;
   regions: string[];
+  categories: string[];
   last_loaded_at: string | null;
+};
+
+export type TrendPoint = {
+  period_start: string;
+  is_partial: boolean;
+  net_revenue: number;
+  comparison_net_revenue: number | null;
+};
+
+type Report = {
+  period: DateRange;
+  comparison_period: DateRange | null;
+  granularity: Grain;
+  trend: TrendPoint[];
 };
 
 export type Metrics = {
@@ -20,13 +37,6 @@ export type Metrics = {
   return_rate: number | null;
 };
 
-export type TrendPoint = {
-  period_start: string;
-  is_partial: boolean;
-  net_revenue: number;
-  comparison_net_revenue: number | null;
-};
-
 export type StorePerformance = {
   store_code: string;
   store_name: string;
@@ -36,14 +46,41 @@ export type StorePerformance = {
   comparison_totals: Metrics | null;
 };
 
-export type Overview = {
-  period: DateRange;
-  comparison_period: DateRange | null;
-  granularity: 'day' | 'month';
+export type Overview = Report & {
   totals: Metrics;
   comparison_totals: Metrics | null;
-  trend: TrendPoint[];
   stores: StorePerformance[];
 };
 
-export type OverviewQuery = DateRange & { compare: Comparison; region: string | null };
+export type SalesMetrics = {
+  gross_sales: number;
+  discounts: number;
+  refunds: number;
+  net_revenue: number;
+  gross_profit: number;
+  units_sold: number;
+  gross_margin: number | null;
+  discount_rate: number | null;
+  return_rate: number | null;
+};
+
+/** One category, region or product. */
+export type SalesMember = {
+  key: string;
+  name: string;
+  category: string | null;
+  totals: SalesMetrics;
+  comparison_totals: SalesMetrics | null;
+};
+
+export type Sales = Report & {
+  totals: SalesMetrics;
+  comparison_totals: SalesMetrics | null;
+  categories: SalesMember[];
+  regions: SalesMember[];
+  products: SalesMember[];
+};
+
+export type ReportQuery = DateRange & { compare: Comparison; region: string | null };
+
+export type SalesQuery = ReportQuery & { category: string | null; grain: Grain | null };

@@ -1,12 +1,18 @@
 .neutral,
+.warning,
 .error {
   display: grid;
   justify-items: start;
   gap: var(--space-3);
   padding: var(--space-6);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-panel);
+  border-radius: var(--radius-control);
   background: var(--color-surface);
+}
+
+.warning {
+  border-color: var(--color-accent);
+  background: var(--color-warning-tint);
 }
 
 .error {

@@ -16,7 +16,7 @@ export function Delta({ change, unit = 'percent', higherIsBetter = true }: Delta
 
   const isUp = rounded > 0;
   const tone = isUp === higherIsBetter ? styles.better : styles.worse;
-  const suffix = unit === 'percent' ? '%' : ' pts';
+  const suffix = unit === 'percent' ? '%' : ' points';
   return (
     <span className={tone}>
       <span aria-hidden="true">{isUp ? '▲' : '▼'} </span>
