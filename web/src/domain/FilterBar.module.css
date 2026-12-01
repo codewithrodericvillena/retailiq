@@ -1,0 +1,16 @@
+.bar {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+  gap: var(--space-3);
+}
+
+@media (min-width: 62rem) {
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .bar > * {
+    width: 11rem;
+  }
+}

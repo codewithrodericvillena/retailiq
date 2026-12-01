@@ -1,0 +1,26 @@
+.details {
+  font-size: var(--text-table);
+  color: var(--color-text-muted);
+}
+
+.details summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-height);
+  font-weight: var(--weight-medium);
+  color: var(--color-brand);
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  gap: var(--space-3) var(--space-6);
+  margin-bottom: var(--space-3);
+}
+
+.list dt {
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+}

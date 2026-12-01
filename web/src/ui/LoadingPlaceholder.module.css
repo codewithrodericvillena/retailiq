@@ -1,0 +1,37 @@
+.stack {
+  display: grid;
+  gap: var(--space-6);
+}
+
+.summary,
+.chart,
+.table {
+  border-radius: var(--radius-panel);
+  background: var(--color-border);
+}
+
+.summary {
+  min-height: 15rem;
+}
+
+.chart {
+  min-height: 27.5rem;
+}
+
+.table {
+  min-height: 28rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .summary,
+  .chart,
+  .table {
+    animation: pulse 1.4s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes pulse {
+  to {
+    opacity: 0.5;
+  }
+}
