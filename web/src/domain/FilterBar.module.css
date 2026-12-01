@@ -1,7 +1,12 @@
 .bar {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+  align-items: end;
   gap: var(--space-3);
+}
+
+.reset {
+  display: grid;
 }
 
 @media (min-width: 62rem) {
@@ -12,5 +17,9 @@
 
   .bar > * {
     width: 11rem;
+  }
+
+  .bar > .reset {
+    width: auto;
   }
 }

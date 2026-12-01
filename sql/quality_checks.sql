@@ -67,15 +67,31 @@ FROM (SELECT 1
           OR sum(r.refund_amount) > min(s.net_amount)) AS violation
 
 UNION ALL
-SELECT 'reporting_mart_reconciles_to_facts', 'accuracy', 'critical', count(*)
+SELECT 'reporting_marts_reconcile_to_facts', 'accuracy', 'critical', count(*)
 FROM (SELECT coalesce(sum(net_sales), 0) AS net_sales, coalesce(sum(refunds), 0) AS refunds,
-             coalesce(sum(units_sold), 0) AS units_sold
-      FROM analytics.daily_store_performance) AS mart,
-     (SELECT coalesce(sum(net_amount), 0) AS net_sales, coalesce(sum(quantity), 0) AS units_sold
+             coalesce(sum(units_sold), 0) AS units_sold,
+             coalesce(sum(cost_of_goods_sold), 0) AS cost
+      FROM analytics.daily_product_sales) AS product_mart,
+     (SELECT coalesce(sum(net_sales), 0) AS net_sales, coalesce(sum(refunds), 0) AS refunds,
+             coalesce(sum(units_sold), 0) AS units_sold,
+             coalesce(sum(cost_of_goods_sold), 0) AS cost,
+             coalesce(sum(orders), 0) AS orders
+      FROM analytics.daily_store_performance) AS store_mart,
+     (SELECT coalesce(sum(net_amount), 0) AS net_sales, coalesce(sum(quantity), 0) AS units_sold,
+             coalesce(sum(cost_amount), 0) AS cost,
+             count(DISTINCT (source_system, transaction_id)) AS orders
       FROM gold.fact_sales) AS sales,
-     (SELECT coalesce(sum(refund_amount), 0) AS refunds FROM gold.fact_returns) AS returned
-WHERE (mart.net_sales, mart.refunds, mart.units_sold)
-      IS DISTINCT FROM (sales.net_sales, returned.refunds, sales.units_sold)
+     (SELECT coalesce(sum(refund_amount), 0) AS refunds,
+             coalesce(sum(cost_amount), 0) AS cost
+      FROM gold.fact_returns) AS returned
+WHERE (product_mart.net_sales, product_mart.refunds, product_mart.units_sold, product_mart.cost)
+      IS DISTINCT FROM
+      (sales.net_sales, returned.refunds, sales.units_sold, sales.cost - returned.cost)
+   OR (store_mart.net_sales, store_mart.refunds, store_mart.units_sold, store_mart.cost,
+       store_mart.orders)
+      IS DISTINCT FROM
+      (sales.net_sales, returned.refunds, sales.units_sold, sales.cost - returned.cost,
+       sales.orders)
 
 UNION ALL
 SELECT 'reject_rate_above_5_percent', 'validity', 'critical',

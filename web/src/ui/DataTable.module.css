@@ -1,0 +1,106 @@
+.wrapper {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.hint {
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+}
+
+@media (min-width: 64rem) {
+  .hint {
+    display: none;
+  }
+}
+
+/* position keeps visually hidden text inside the scroll box instead of widening the page. */
+.scroll,
+.limited {
+  position: relative;
+  overflow: auto;
+}
+
+.limited {
+  max-height: 32rem;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.table th,
+.table td {
+  padding: var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  text-align: right;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--color-canvas);
+  border-bottom-color: var(--color-border-strong);
+  font-weight: var(--weight-medium);
+  color: var(--color-text-muted);
+  vertical-align: bottom;
+}
+
+/* The row name stays in view while the figures scroll on narrow screens. */
+.table th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 11rem;
+  padding-left: 0;
+  background: var(--color-canvas);
+  text-align: left;
+  white-space: normal;
+}
+
+.table thead th:first-child {
+  z-index: 3;
+}
+
+.table tbody th {
+  font-weight: var(--weight-medium);
+}
+
+.table tbody tr:hover > * {
+  background: var(--color-brand-tint);
+}
+
+.sortButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: var(--control-height);
+  margin: calc(-1 * var(--space-3)) 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: inherit;
+  cursor: pointer;
+}
+
+.sortButton:hover {
+  color: var(--color-text);
+  text-decoration: underline;
+}
+
+.arrow {
+  display: inline-block;
+  min-width: 1.25em;
+  text-align: right;
+}
+
+th[aria-sort] .sortButton {
+  color: var(--color-text);
+}

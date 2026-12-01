@@ -2,7 +2,7 @@
 
 Output is deterministic for a given configuration. Each monthly batch gets a manifest.json with
 the totals of the clean records and the number of injected defects, which the tests use to prove
-that the warehouse figures are exact. Money is held in integer cents.
+that the warehouse figures are exact. Money is Philippine pesos, held in integer centavos.
 """
 
 import csv
@@ -32,33 +32,34 @@ STORES = [
     ("S08", "RetailIQ Lakeview", "Lakeview", "West"),
 ]
 
-# category -> (price range in cents, return probability, {subcategory: product nouns})
+# category -> (price range in centavos, return probability, {subcategory: product nouns})
+PRICE_STEP = 500  # shelf prices move in steps of PHP 5
 CATALOG = {
-    "Electronics": ((1500, 22000), 0.05, {
+    "Electronics": ((75_000, 1_100_000), 0.05, {
         "Audio": ["Wireless Earbuds", "Bluetooth Speaker", "Headphones", "Soundbar"],
         "Accessories": ["USB-C Charger", "Power Bank", "Laptop Stand", "Webcam"],
         "Wearables": ["Fitness Band", "Smart Watch", "Sleep Tracker"],
     }),
-    "Home & Kitchen": ((800, 12000), 0.035, {
+    "Home & Kitchen": ((40_000, 600_000), 0.035, {
         "Cookware": ["Frying Pan", "Stock Pot", "Knife Set", "Baking Tray"],
         "Storage": ["Food Containers", "Shelf Organizer", "Laundry Basket"],
         "Appliances": ["Electric Kettle", "Blender", "Toaster", "Rice Cooker"],
     }),
-    "Apparel": ((900, 9000), 0.09, {
+    "Apparel": ((45_000, 450_000), 0.09, {
         "Tops": ["Cotton T-Shirt", "Hoodie", "Oxford Shirt", "Rain Jacket"],
         "Bottoms": ["Chino Trousers", "Denim Jeans", "Running Shorts"],
         "Footwear": ["Sneakers", "Sandals", "Walking Boots"],
     }),
-    "Grocery": ((150, 1800), 0.008, {
+    "Grocery": ((7_500, 90_000), 0.008, {
         "Beverages": ["Ground Coffee", "Green Tea", "Fruit Juice", "Sparkling Water"],
         "Snacks": ["Trail Mix", "Dark Chocolate", "Crackers"],
         "Pantry": ["Olive Oil", "Pasta", "Granola", "Honey"],
     }),
-    "Health & Beauty": ((350, 4500), 0.025, {
+    "Health & Beauty": ((17_500, 225_000), 0.025, {
         "Skincare": ["Face Cleanser", "Moisturizer", "Sunscreen", "Lip Balm"],
         "Personal Care": ["Shampoo", "Electric Toothbrush", "Body Wash"],
     }),
-    "Sports & Outdoors": ((700, 15000), 0.04, {
+    "Sports & Outdoors": ((35_000, 750_000), 0.04, {
         "Fitness": ["Yoga Mat", "Dumbbell Pair", "Resistance Bands", "Jump Rope"],
         "Camping": ["Dome Tent", "Sleeping Bag", "Camp Lantern", "Water Bottle"],
     }),
@@ -188,7 +189,7 @@ class _Simulation:
             for subcategory, nouns in subcategories.items():
                 for noun in nouns:
                     brand = self.random.choice(BRANDS)
-                    price = self.random.randrange(low, high, 50)
+                    price = self.random.randrange(low, high, PRICE_STEP)
                     products.append({
                         "sku": f"SKU-{len(products) + 1:04d}",
                         "product_name": f"{brand} {noun}", "category": category,
@@ -258,7 +259,7 @@ class _Simulation:
         repriced = self.random.sample(self.products, max(1, len(self.products) // 25))
         for product in repriced:
             factor = self.random.choice([-1, 1]) * self.random.uniform(0.03, 0.10)
-            product["price"] = round(product["price"] * (1 + factor) / 5) * 5
+            product["price"] = round(product["price"] * (1 + factor) / 100) * 100
             product["cost"] = round(product["cost"] * (1 + factor))
             product["updated_at"] = changed_at
 
