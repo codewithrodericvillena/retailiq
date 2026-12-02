@@ -1,43 +1,57 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useState, type ReactNode } from 'react';
 
-import type { Overview, TrendPoint } from '../api/api-types';
+import type { Grain, TrendPoint } from '../api/api-types';
 import {
-  formatDate, formatMoney, formatMonth, formatShortDate, relativeChange,
+  CURRENCY_SYMBOL, formatDate, formatMonth, formatShortDate, formatWhole, formatYear,
+  MISSING, relativeChange,
 } from '../lib/format-values';
-import { Button, Delta, Panel } from '../ui';
+import { Button, DataTable, Delta, Section, type Column } from '../ui';
 import styles from './RevenueTrend.module.css';
 
 const TrendChart = lazy(() => import('./TrendChart'));
 
+const GRAINS = {
+  day: { title: 'Net revenue by day', unit: 'days', axis: formatShortDate, label: formatDate },
+  month: { title: 'Net revenue by month', unit: 'months', axis: formatMonth, label: formatMonth },
+  year: { title: 'Net revenue by year', unit: 'years', axis: formatYear, label: formatYear },
+} as const;
+
 type RevenueTrendProps = {
   trend: TrendPoint[];
-  granularity: Overview['granularity'];
+  granularity: Grain;
   /** For example "Previous year". */
   comparisonLabel: string;
+  /** Extra controls shown beside the table switch. */
+  controls?: ReactNode;
 };
 
-export function RevenueTrend({ trend, granularity, comparisonLabel }: RevenueTrendProps) {
+export function RevenueTrend({
+  trend, granularity, comparisonLabel, controls,
+}: RevenueTrendProps) {
   const [isTableShown, setIsTableShown] = useState(false);
   const hasComparison = trend.some((point) => point.comparison_net_revenue !== null);
   const hasPartial = trend.some((point) => point.is_partial);
-  const title = granularity === 'day' ? 'Net revenue by day' : 'Net revenue by month';
-  const axisLabel = granularity === 'day' ? formatShortDate : formatMonth;
-  const fullLabel = granularity === 'day' ? formatDate : formatMonth;
+  const { title, unit, axis, label } = GRAINS[granularity];
 
   return (
-    <Panel
+    <Section
       title={title}
       actions={
-        <Button aria-pressed={isTableShown} onClick={() => setIsTableShown(!isTableShown)}>
-          Show as table
-        </Button>
+        <div className={styles.actions}>
+          {controls}
+          <Button onClick={() => setIsTableShown(!isTableShown)}>
+            {isTableShown ? 'Show chart' : 'Show table'}
+          </Button>
+        </div>
       }
     >
       {isTableShown ? (
-        <TrendTable
-          trend={trend}
-          formatLabel={fullLabel}
-          comparisonLabel={hasComparison ? comparisonLabel : null}
+        <DataTable
+          label="Revenue values"
+          columns={trendColumns(label, hasComparison ? comparisonLabel : null)}
+          rows={trend}
+          rowKey={(point) => point.period_start}
+          isHeightLimited
         />
       ) : (
         <figure className={styles.figure}>
@@ -47,13 +61,13 @@ export function RevenueTrend({ trend, granularity, comparisonLabel }: RevenueTre
           </ul>
           {/* The box keeps its height while the chart code loads. */}
           <div className={styles.plot}>
-            <Suspense fallback={<p role="status">Loading the chart</p>}>
+            <Suspense fallback={<p role="status">Loading the chart…</p>}>
               <TrendChart
                 trend={trend}
                 title={title}
                 comparisonLabel={comparisonLabel}
-                formatAxis={axisLabel}
-                formatLabel={fullLabel}
+                formatAxis={axis}
+                formatLabel={label}
               />
             </Suspense>
           </div>
@@ -64,63 +78,46 @@ export function RevenueTrend({ trend, granularity, comparisonLabel }: RevenueTre
       )}
       {hasPartial && (
         <p className={styles.note}>
-          Partial months (hollow points) include only the selected days, in both periods.
+          Partial {unit} (hollow points) include only the selected days, in both periods.
         </p>
       )}
-    </Panel>
+    </Section>
   );
 }
 
-type TrendTableProps = {
-  trend: TrendPoint[];
-  formatLabel: (isoDate: string) => string;
-  comparisonLabel: string | null;
-};
-
-function TrendTable({ trend, formatLabel, comparisonLabel }: TrendTableProps) {
-  return (
-    // Keyboard users need focus on the region to scroll it.
-    // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
-    <div className={styles.tableScroll} tabIndex={0} role="region" aria-label="Revenue values">
-      <table className={styles.table}>
-        <thead>
-          <tr>
-            <th scope="col">Period</th>
-            <th scope="col">Net revenue</th>
-            {comparisonLabel && (
-              <>
-                <th scope="col">{comparisonLabel}</th>
-                <th scope="col">Change</th>
-              </>
-            )}
-          </tr>
-        </thead>
-        <tbody>
-          {trend.map((point) => (
-            <tr key={point.period_start}>
-              <th scope="row">
-                {formatLabel(point.period_start)}
-                {point.is_partial && ' (partial)'}
-              </th>
-              <td>{formatMoney(point.net_revenue)}</td>
-              {comparisonLabel && (
-                <>
-                  <td>
-                    {point.comparison_net_revenue === null
-                      ? '—'
-                      : formatMoney(point.comparison_net_revenue)}
-                  </td>
-                  <td>
-                    <Delta
-                      change={relativeChange(point.net_revenue, point.comparison_net_revenue)}
-                    />
-                  </td>
-                </>
-              )}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
+function trendColumns(
+  formatLabel: (isoDate: string) => string,
+  comparisonLabel: string | null,
+): Column<TrendPoint>[] {
+  const columns: Column<TrendPoint>[] = [
+    {
+      key: 'period',
+      header: 'Period',
+      cell: (point) => `${formatLabel(point.period_start)}${point.is_partial ? ' (partial)' : ''}`,
+    },
+    {
+      key: 'current',
+      header: `Net revenue (${CURRENCY_SYMBOL})`,
+      cell: (point) => formatWhole(point.net_revenue),
+    },
+  ];
+  if (!comparisonLabel) return columns;
+  return [
+    ...columns,
+    {
+      key: 'comparison',
+      header: `${comparisonLabel} (${CURRENCY_SYMBOL})`,
+      cell: (point) =>
+        point.comparison_net_revenue === null
+          ? MISSING
+          : formatWhole(point.comparison_net_revenue),
+    },
+    {
+      key: 'change',
+      header: 'Change',
+      cell: (point) => (
+        <Delta change={relativeChange(point.net_revenue, point.comparison_net_revenue)} />
+      ),
+    },
+  ];
 }

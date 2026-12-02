@@ -1,21 +1,21 @@
 .stack {
   display: grid;
-  gap: var(--space-6);
+  gap: var(--space-12);
 }
 
 .summary,
 .chart,
 .table {
-  border-radius: var(--radius-panel);
-  background: var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-brand-tint);
 }
 
 .summary {
-  min-height: 15rem;
+  min-height: 13rem;
 }
 
 .chart {
-  min-height: 27.5rem;
+  min-height: 26rem;
 }
 
 .table {

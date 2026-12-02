@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatDate, formatMoney, formatPercent, relativeChange } from './format-values';
+import {
+  formatCompactMoney, formatDate, formatMoney, formatPercent, formatWhole, formatYear,
+  pointChange, relativeChange,
+} from './format-values';
 
 describe('relativeChange', () => {
   it('returns the fractional change from a positive base', () => {
@@ -13,13 +16,30 @@ describe('relativeChange', () => {
   });
 });
 
-describe('formatting', () => {
-  it('shows a dash for an undefined ratio', () => {
-    expect(formatPercent(null)).toBe('—');
+describe('pointChange', () => {
+  it('subtracts two ratios', () => {
+    expect(pointChange(0.35, 0.3)).toBeCloseTo(0.05);
   });
 
-  it('formats money and calendar dates without time zone drift', () => {
-    expect(formatMoney(14182335.72)).toBe('$14,182,336');
+  it('has no answer when either ratio is undefined', () => {
+    expect(pointChange(null, 0.3)).toBeNull();
+    expect(pointChange(0.3, null)).toBeNull();
+  });
+});
+
+describe('formatting', () => {
+  it('shows money in pesos', () => {
+    expect(formatMoney(14182335.72)).toBe('₱14,182,336');
+    expect(formatCompactMoney(850_000)).toBe('₱850K');
+    expect(formatWhole(14182335.72)).toBe('14,182,336');
+  });
+
+  it('says when a ratio is undefined', () => {
+    expect(formatPercent(null)).toBe('n/a');
+  });
+
+  it('formats calendar dates without time zone drift', () => {
     expect(formatDate('2026-01-01')).toBe('Jan 1, 2026');
+    expect(formatYear('2026-01-01')).toBe('2026');
   });
 });

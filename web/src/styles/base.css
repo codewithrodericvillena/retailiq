@@ -27,6 +27,7 @@ h1,
 h2 {
   line-height: 1.25;
   font-weight: var(--weight-semibold);
+  text-wrap: balance;
 }
 
 button,
@@ -34,6 +35,13 @@ input,
 select {
   font: inherit;
   color: inherit;
+}
+
+button,
+select,
+summary,
+a {
+  touch-action: manipulation;
 }
 
 :focus-visible {

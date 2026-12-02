@@ -13,13 +13,14 @@ and a star schema.
 | Bronze, Silver, Gold layers with incremental loading | Built |
 | Star schema with SCD Type 2 dimensions | Built |
 | Data quality gate and rejected-record quarantine | Built |
-| Reporting mart and report API | Built for the executive overview |
-| Web dashboard: executive overview | Built |
-| Web dashboard: sales, customers, inventory, stores, finance | Planned |
+| Reporting marts and report API | Built for the pages below |
+| Web dashboard: executive overview, sales analytics | Built |
+| Web dashboard: customers, inventory, stores, finance | Planned |
 | Power BI report, dbt, scheduling, Docker | Planned |
 
-The data is generated, not real. The generator also injects bad records and writes control totals,
-so the tests can show that warehouse figures match the sources to the cent.
+The data is generated, not real, and priced in Philippine pesos. The generator also injects bad
+records and writes control totals, so the tests can show that warehouse figures match the sources
+to the centavo.
 
 ## Requirements
 
@@ -47,9 +48,15 @@ Copy-Item .env.example .env      # then set PGPASSWORD in .env
 `ingest` and `transform` are safe to repeat: loaded files are skipped and loads are keyed upserts.
 To load new data, add a batch folder under `data/landing` and run both again.
 `generate` will not write into a folder that already has files.
-`init-db` is also safe to repeat; run it again after updating the code to create new objects.
+`init-db` is also safe to repeat. Run it again after updating the code: it creates new objects and
+rebuilds the reporting marts so that changed metric definitions apply.
 
 ## Run the dashboard
+
+| Page | Answers |
+|------|---------|
+| Executive overview | Net revenue and growth, profit, margin, orders, order value, return rate, store ranking |
+| Sales analytics | Daily, monthly and yearly sales; sales by category, region and product; comparisons |
 
 ```powershell
 cd web
@@ -110,5 +117,6 @@ web/src/ui/        generic interface components
 web/src/domain/    retail components
 web/src/pages/     one folder per dashboard page
 tests/
-docs/architecture.md   data model, lineage, quality rules, design decisions
+docs/architecture.md    data model, lineage, quality rules, design decisions
+docs/design-review.md   interface and code review: findings, fixes, measurements
 ```

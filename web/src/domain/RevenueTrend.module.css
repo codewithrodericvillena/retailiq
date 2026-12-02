@@ -1,7 +1,14 @@
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-3);
+}
+
 .figure {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
-  min-width: 0;
   font-size: var(--text-caption);
   font-variant-numeric: tabular-nums;
 }
@@ -41,8 +48,16 @@
   background: var(--color-chart-comparison);
 }
 
+/* Windows contrast themes repaint backgrounds, which would erase the line keys. */
+@media (forced-colors: active) {
+  .current::before,
+  .comparison::before {
+    forced-color-adjust: none;
+  }
+}
+
 .partialDot {
-  fill: var(--color-surface);
+  fill: var(--color-canvas);
   stroke: var(--color-chart-current);
   stroke-width: 2px;
 }
@@ -52,7 +67,7 @@
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-control);
   background: var(--color-surface);
-  font-size: var(--text-table);
+  font-size: var(--text-caption);
 }
 
 .tooltipLabel {
@@ -62,41 +77,4 @@
 .note {
   font-size: var(--text-caption);
   color: var(--color-text-muted);
-}
-
-.tableScroll {
-  position: relative;
-  max-height: 24rem;
-  overflow: auto;
-}
-
-.table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--text-table);
-  font-variant-numeric: tabular-nums;
-}
-
-.table th,
-.table td {
-  padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--color-border);
-  text-align: right;
-  white-space: nowrap;
-}
-
-.table thead th {
-  position: sticky;
-  top: 0;
-  background: var(--color-surface);
-  font-weight: var(--weight-medium);
-  color: var(--color-text-muted);
-}
-
-.table th:first-child {
-  text-align: left;
-}
-
-.table tbody th {
-  font-weight: var(--weight-regular);
 }

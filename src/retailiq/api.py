@@ -3,17 +3,35 @@
 import logging
 from collections.abc import Iterator
 from datetime import date, datetime
-from typing import Annotated, Literal
+from pathlib import PurePosixPath
+from typing import Annotated
 
 import psycopg
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, Query, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+from starlette.exceptions import HTTPException
+from starlette.middleware.gzip import GZipMiddleware
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from retailiq import database, reporting
 
 WEB_DIST = database.PROJECT_ROOT / "web" / "dist"
+
+# Only these Host headers are served. Without the check, a web page could point its own domain
+# at 127.0.0.1 (DNS rebinding) and read the warehouse through the visitor's browser.
+LOCAL_HOSTS = ["127.0.0.1", "localhost"]
+
+SECURITY_HEADERS = {
+    # The chart library sets element styles at run time, hence 'unsafe-inline' for styles.
+    "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; "
+                               "img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+}
 
 log = logging.getLogger(__name__)
 
@@ -22,12 +40,27 @@ class Dataset(BaseModel):
     first_date: date | None
     last_date: date | None
     regions: list[str]
+    categories: list[str]
     last_loaded_at: datetime | None
 
 
 class Period(BaseModel):
     start: date
     end: date
+
+
+class TrendPoint(BaseModel):
+    period_start: date
+    is_partial: bool
+    net_revenue: float
+    comparison_net_revenue: float | None
+
+
+class Report(BaseModel):
+    period: Period
+    comparison_period: Period | None
+    granularity: reporting.Grain
+    trend: list[TrendPoint]
 
 
 class Metrics(BaseModel):
@@ -41,13 +74,6 @@ class Metrics(BaseModel):
     return_rate: float | None = None
 
 
-class TrendPoint(BaseModel):
-    period_start: date
-    is_partial: bool
-    net_revenue: float
-    comparison_net_revenue: float | None
-
-
 class StorePerformance(BaseModel):
     store_code: str
     store_name: str
@@ -57,14 +83,48 @@ class StorePerformance(BaseModel):
     comparison_totals: Metrics | None
 
 
-class Overview(BaseModel):
-    period: Period
-    comparison_period: Period | None
-    granularity: Literal["day", "month"]
+class Overview(Report):
     totals: Metrics
     comparison_totals: Metrics | None
-    trend: list[TrendPoint]
     stores: list[StorePerformance]
+
+
+class SalesMetrics(BaseModel):
+    gross_sales: float = 0
+    discounts: float = 0
+    refunds: float = 0
+    net_revenue: float = 0
+    gross_profit: float = 0
+    units_sold: int = 0
+    gross_margin: float | None = None
+    discount_rate: float | None = None
+    return_rate: float | None = None
+
+
+class SalesMember(BaseModel):
+    """One category, region or product."""
+
+    key: str
+    name: str
+    category: str | None
+    totals: SalesMetrics
+    comparison_totals: SalesMetrics | None
+
+
+class Sales(Report):
+    totals: SalesMetrics
+    comparison_totals: SalesMetrics | None
+    categories: list[SalesMember]
+    regions: list[SalesMember]
+    products: list[SalesMember]
+
+
+class ApiError(Exception):
+    """A request the API refuses, with a message that is safe to show."""
+
+    def __init__(self, status: int, code: str, message: str) -> None:
+        super().__init__(message)
+        self.status, self.code, self.message = status, code, message
 
 
 def get_connection() -> Iterator[psycopg.Connection]:
@@ -78,8 +138,70 @@ def get_connection() -> Iterator[psycopg.Connection]:
 
 
 Connection = Annotated[psycopg.Connection, Depends(get_connection)]
+ShortText = Annotated[str | None, Query(max_length=50)]
 
-app = FastAPI(title="RetailIQ API", version="1")
+
+def get_selection(
+    connection: Connection,
+    start: date,
+    end: date,
+    compare: reporting.Comparison = "previous_year",
+    region: ShortText = None,
+) -> reporting.Selection:
+    """The filters every report shares, checked against the data that exists."""
+    if end < start:
+        raise ApiError(422, "invalid_dates", "The end date is before the start date.")
+    available = reporting.dataset(connection)
+    if available["first_date"] is None:
+        raise ApiError(409, "no_data", "The warehouse has no data yet.")
+    first, last = available["first_date"], available["last_date"]
+    if start < first or end > last:
+        raise ApiError(422, "invalid_dates", f"Choose dates between {first} and {last}.")
+    if region is not None and region not in available["regions"]:
+        raise ApiError(422, "unknown_region", "Unknown region.")
+    return reporting.Selection(reporting.Period(start, end), compare, region, first)
+
+
+Selected = Annotated[reporting.Selection, Depends(get_selection)]
+
+# The interactive documentation pages load scripts from other sites, so they are off.
+app = FastAPI(title="RetailIQ API", version="1", docs_url=None, redoc_url=None)
+app.add_middleware(GZipMiddleware, minimum_size=1024)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOCAL_HOSTS)
+
+
+@app.middleware("http")
+async def add_response_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.update(SECURITY_HEADERS)
+    # Built assets have content hashes in their names, so a browser may keep them.
+    if request.url.path.startswith("/assets/") and response.status_code == 200:
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    return response
+
+
+def error_response(status: int, code: str, message: str) -> JSONResponse:
+    """Every error has the same shape, whatever raised it."""
+    headers = {"Retry-After": "10"} if status == 503 else None
+    return JSONResponse(
+        {"error": {"code": code, "message": message}}, status_code=status, headers=headers)
+
+
+@app.exception_handler(ApiError)
+def handle_api_error(request: Request, error: ApiError) -> JSONResponse:
+    return error_response(error.status, error.code, error.message)
+
+
+@app.exception_handler(RequestValidationError)
+def handle_invalid_request(request: Request, error: RequestValidationError) -> JSONResponse:
+    fields = ", ".join(sorted({str(item["loc"][-1]) for item in error.errors()}))
+    return error_response(422, "invalid_request", f"Check these values: {fields}.")
+
+
+@app.exception_handler(HTTPException)
+def handle_http_error(request: Request, error: HTTPException) -> JSONResponse:
+    code = "not_found" if error.status_code == 404 else "request_failed"
+    return error_response(error.status_code, code, str(error.detail))
 
 
 @app.exception_handler(psycopg.Error)
@@ -87,12 +209,11 @@ def handle_database_error(request: Request, error: psycopg.Error) -> JSONRespons
     """Log the detail and give the client a safe, actionable message."""
     log.error("Database error on %s", request.url.path, exc_info=error)
     if isinstance(error, psycopg.OperationalError):
-        detail = "The warehouse database is unavailable."
-    elif isinstance(error, (psycopg.errors.UndefinedTable, psycopg.errors.InvalidSchemaName)):
-        detail = "The warehouse is not set up. Run init-db, ingest and transform."
-    else:
-        return JSONResponse({"detail": "The report query failed."}, status_code=500)
-    return JSONResponse({"detail": detail}, status_code=503)
+        return error_response(503, "database_unavailable", "The warehouse database is unavailable.")
+    if isinstance(error, (psycopg.errors.UndefinedTable, psycopg.errors.InvalidSchemaName)):
+        return error_response(
+            503, "not_set_up", "The warehouse is not set up. Run init-db, ingest and transform.")
+    return error_response(500, "query_failed", "The report query failed.")
 
 
 @app.get("/api/dataset", response_model=Dataset)
@@ -101,33 +222,46 @@ def read_dataset(connection: Connection) -> dict:
 
 
 @app.get("/api/overview", response_model=Overview)
-def read_overview(
-    connection: Connection,
-    start: date,
-    end: date,
-    compare: reporting.Comparison = "previous_year",
-    region: Annotated[str | None, Query(max_length=50)] = None,
-) -> dict:
-    if end < start:
-        raise HTTPException(422, "The end date is before the start date.")
-    available = reporting.dataset(connection)
-    if available["first_date"] is None:
-        raise HTTPException(409, "The warehouse has no data yet.")
-    if start < available["first_date"] or end > available["last_date"]:
-        raise HTTPException(
-            422, f"Choose dates between {available['first_date']} and {available['last_date']}.")
-    if region is not None and region not in available["regions"]:
-        raise HTTPException(422, "Unknown region.")
+def read_overview(connection: Connection, selection: Selected) -> dict:
+    return _serialisable(reporting.overview(connection, selection), Metrics)
 
-    report = reporting.overview(
-        connection, reporting.Period(start, end), compare, region, available["first_date"])
+
+@app.get("/api/sales", response_model=Sales)
+def read_sales(
+    connection: Connection,
+    selection: Selected,
+    category: ShortText = None,
+    grain: reporting.Grain | None = None,
+) -> dict:
+    if category is not None and category not in reporting.dataset(connection)["categories"]:
+        raise ApiError(422, "unknown_category", "Unknown category.")
+    return _serialisable(reporting.sales(connection, selection, category, grain), SalesMetrics)
+
+
+def _serialisable(report: dict, metrics: type[BaseModel]) -> dict:
+    """Turn periods into mappings and give an inactive period zero totals."""
+    previous = report["comparison_period"]
     return {
         **report,
         "period": vars(report["period"]),
-        "comparison_period": report["comparison_period"] and vars(report["comparison_period"]),
-        "totals": report["totals"] or Metrics(),
+        "comparison_period": vars(previous) if previous else None,
+        "totals": report["totals"] or metrics(),
     }
 
 
+class SinglePageApp(StaticFiles):
+    """Serve index.html for page addresses such as /sales, so reloads and links work."""
+
+    async def get_response(self, path, scope):
+        try:
+            return await super().get_response(path, scope)
+        except HTTPException as error:
+            page = PurePosixPath(path.replace("\\", "/"))
+            is_page = not page.suffix and page.parts[:1] != ("api",)
+            if error.status_code == 404 and is_page:
+                return await super().get_response("index.html", scope)
+            raise
+
+
 if WEB_DIST.is_dir():
-    app.mount("/", StaticFiles(directory=WEB_DIST, html=True), name="web")
+    app.mount("/", SinglePageApp(directory=WEB_DIST, html=True), name="web")
