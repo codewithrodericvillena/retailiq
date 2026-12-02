@@ -23,7 +23,7 @@ describe('StorePage', () => {
 
     expect(figures.textContent).toContain('₱4,000');
     expect(figures.textContent).toContain('Stores trading3');
-    expect(figures.textContent).toContain('Largest store: Northgate');
+    expect(figures.textContent).toContain('Largest: Northgate');
     expect(figures.textContent).toContain('37.5%');
     expect(document.title).toBe('Store performance · RetailIQ');
   });
