@@ -5,6 +5,7 @@ import { useDataset } from './api/useReportQueries';
 import styles from './App.module.css';
 import { formatDate, formatTimestamp } from './lib/format-values';
 import { CustomersPage } from './pages/customers/CustomersPage';
+import { FinancePage } from './pages/finance/FinancePage';
 import { InventoryPage } from './pages/inventory/InventoryPage';
 import { OverviewPage } from './pages/overview/OverviewPage';
 import { SalesPage } from './pages/sales/SalesPage';
@@ -18,6 +19,7 @@ const PAGES = [
   { path: '/stores', name: 'Stores', Page: StoresPage },
   { path: '/customers', name: 'Customers', Page: CustomersPage },
   { path: '/inventory', name: 'Inventory', Page: InventoryPage },
+  { path: '/finance', name: 'Finance', Page: FinancePage },
 ];
 
 export function App({ api }: { api: ReportApi }) {

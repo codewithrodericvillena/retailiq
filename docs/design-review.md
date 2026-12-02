@@ -49,6 +49,14 @@ Severity: **P1** breaks the experience or exposes data, **P2** noticeable, **P3*
 | Page tests failed at random on a busy machine, looking for content after one second | Test runs | Wait up to five seconds, as the rendering is slow in the test browser |
 | A chart written for revenue could not show stock | Own review of the page | The chart takes plain points and formatters; revenue and stock share it and its section |
 
+### Found while building the finance page and tab icon
+
+| Finding | Found by | Fix |
+|---------|----------|-----|
+| The tab icon was invisible on a dark browser tab: thin dark-green lines on a transparent background | The user's screenshot | The mark sits on a light rounded tile and fills it, in 32 and 96 px files |
+| Three page tests failed at random while the machine was overloaded | Test runs | Confirmed by running the files one at a time (all pass); no change to the tests |
+| Costs shown as negative numbers would be read as losses | Own review of the page | Costs are positive, labelled "Less:", and their changes are not coloured good or bad |
+
 ### Found while building the store page
 
 | Finding | Found by | Fix |
@@ -86,6 +94,7 @@ Measured on the development PC against two years of generated data.
 | Warehouse data quality audit, stock counts | 9 of 9 checks pass (54,810 rows) |
 | Warehouse data quality audit, customer activity and RFM scores | 8 of 8 and 7 of 7 checks pass (53,093 and 2,442 rows) |
 | Warehouse data quality audit, employee sales | 7 of 7 checks pass (31,531 rows) |
+| Warehouse data quality audit, payments | 8 of 8 checks pass (23,965 rows) |
 | Dependency audit (`npm audit`, `pip-audit`) | No known vulnerabilities |
 
 ## Advice not followed
@@ -121,7 +130,7 @@ apply, as the server is written in Python.
 The critique and audit skills ask for scores from independent reviewers. This review had a single
 reviewer, so no scores are given.
 
-## Inventory, customer and store pages
+## Inventory, customer, store and finance pages
 
 Built after this review, on the same design system. The review skills were not run again on them:
 the pages were checked with the design anti-pattern detector (no findings, source and live page),

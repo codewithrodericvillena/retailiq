@@ -1,5 +1,5 @@
 import type {
-  Customers, Dataset, Inventory, InventoryQuery, Overview, ReportQuery, Sales, SalesQuery, Stores,
+  Customers, Dataset, Finance, Inventory, InventoryQuery, Overview, ReportQuery, Sales, SalesQuery, Stores,
 } from './api-types';
 
 export type ReportApi = {
@@ -9,6 +9,7 @@ export type ReportApi = {
   getInventory: (query: InventoryQuery, signal?: AbortSignal) => Promise<Inventory>;
   getCustomers: (query: ReportQuery, signal?: AbortSignal) => Promise<Customers>;
   getStores: (query: ReportQuery, signal?: AbortSignal) => Promise<Stores>;
+  getFinance: (query: ReportQuery, signal?: AbortSignal) => Promise<Finance>;
 };
 
 const TIMEOUT_MS = 30_000;
@@ -66,6 +67,7 @@ export function createReportApi(
     getCustomers: (query, signal) =>
       getJson<Customers>(reportPath('customers', query), signal),
     getStores: (query, signal) => getJson<Stores>(reportPath('stores', query), signal),
+    getFinance: (query, signal) => getJson<Finance>(reportPath('finance', query), signal),
   };
 }
 

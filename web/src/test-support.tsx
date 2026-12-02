@@ -6,7 +6,8 @@ import { BrowserRouter } from 'react-router';
 
 import type { ReportApi } from './api/api-client';
 import type {
-  Customers, CustomerGroup, CustomerMetrics, Dataset, EmployeeSales, Inventory, Metrics, Overview, Sales, SalesMember, StockAlert, StockMember,
+  Customers, CustomerGroup, CustomerMetrics, Dataset, EmployeeSales, Finance, FinanceMetrics,
+  Inventory, Metrics, Overview, Sales, SalesMember, StockAlert, StockMember,
   StockMetrics, Stores, StoreMember, StoreMetrics,
 } from './api/api-types';
 
@@ -294,6 +295,68 @@ export const stores: Stores = {
   ],
 };
 
+const financeMetrics = (gross: number): FinanceMetrics => ({
+  gross_sales: gross,
+  discounts: gross * 0.02,
+  net_sales: gross * 0.98,
+  refunds: gross * 0.04,
+  net_revenue: gross * 0.94,
+  cost_of_goods_sold: gross * 0.63,
+  gross_profit: gross * 0.31,
+  gross_margin: 0.33,
+  discount_rate: 0.02,
+  refund_rate: 0.0408,
+});
+
+export const finance: Finance = {
+  period: period.period,
+  comparison_period: period.comparison_period,
+  granularity: 'month',
+  totals: financeMetrics(10000),
+  comparison_totals: financeMetrics(8000),
+  categories: [
+    { key: 'Apparel', totals: financeMetrics(6000), comparison_totals: financeMetrics(4800) },
+    { key: 'Grocery', totals: financeMetrics(4000), comparison_totals: null },
+  ],
+  regions: [
+    { key: 'North', totals: financeMetrics(10000), comparison_totals: financeMetrics(8000) },
+  ],
+  refund_reasons: [
+    {
+      key: 'Wrong item',
+      totals: { returns: 20, units_returned: 25, refunds: 250 },
+      comparison_totals: { returns: 15, units_returned: 18, refunds: 200 },
+    },
+    {
+      key: 'Defective',
+      totals: { returns: 10, units_returned: 12, refunds: 150 },
+      comparison_totals: null,
+    },
+  ],
+  payment_methods: [
+    {
+      key: 'Cash',
+      totals: { payments: 60, amount: 6000, average_payment: 100, share: 0.612 },
+      comparison_totals: null,
+    },
+    {
+      key: 'E-Wallet',
+      totals: { payments: 38, amount: 3800, average_payment: 100, share: 0.388 },
+      comparison_totals: null,
+    },
+  ],
+  payments_total: { payments: 98, amount: 9800, average_payment: 100, share: null },
+  comparison_payments_total: null,
+  trend: [
+    {
+      period_start: '2025-12-01', is_partial: false, net_revenue: 940, gross_profit: 310,
+      cost_of_goods_sold: 630, discounts: 20, refunds: 40, gross_margin: 0.33,
+      comparison_net_revenue: 800, comparison_gross_profit: 260, comparison_cost_of_goods_sold: 540,
+      comparison_discounts: 16, comparison_refunds: 30, comparison_gross_margin: 0.325,
+    },
+  ],
+};
+
 export function renderWithProviders(
   page: (api: ReportApi) => ReactNode,
   overrides: Partial<ReportApi> = {},
@@ -305,6 +368,7 @@ export function renderWithProviders(
     getInventory: async () => inventory,
     getCustomers: async () => customers,
     getStores: async () => stores,
+    getFinance: async () => finance,
     ...overrides,
   };
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

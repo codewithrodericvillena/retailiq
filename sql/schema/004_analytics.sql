@@ -7,6 +7,7 @@ CREATE SCHEMA IF NOT EXISTS analytics;
 DROP VIEW IF EXISTS analytics.inventory_position;
 DROP FUNCTION IF EXISTS analytics.customer_rfm(date, text);
 DROP MATERIALIZED VIEW IF EXISTS analytics.daily_employee_sales;
+DROP MATERIALIZED VIEW IF EXISTS analytics.daily_payments;
 DROP MATERIALIZED VIEW IF EXISTS analytics.daily_customer_activity;
 DROP MATERIALIZED VIEW IF EXISTS analytics.daily_store_performance;
 DROP MATERIALIZED VIEW IF EXISTS analytics.daily_product_sales;
@@ -219,3 +220,19 @@ GROUP BY d.full_date, f.date_key, e.employee_code, s.store_code, s.region;
 
 CREATE UNIQUE INDEX daily_employee_sales_key
     ON analytics.daily_employee_sales (full_date, employee_code, store_code);
+
+-- One row per day, store and payment method: the money received at the till and online. The
+-- store's region is the one in force on the payment date. Payments are dated by when they were
+-- made, which for these sources is the sale date, so they reconcile to net sales day by day.
+CREATE MATERIALIZED VIEW analytics.daily_payments AS
+SELECT d.full_date, f.date_key, s.store_code, s.region, m.payment_method,
+       count(*) AS payments,
+       sum(f.amount) AS amount
+FROM gold.fact_payments AS f
+JOIN gold.dim_date AS d USING (date_key)
+JOIN gold.dim_store AS s USING (store_key)
+JOIN gold.dim_payment AS m USING (payment_key)
+GROUP BY d.full_date, f.date_key, s.store_code, s.region, m.payment_method;
+
+CREATE UNIQUE INDEX daily_payments_key
+    ON analytics.daily_payments (full_date, store_code, payment_method);
