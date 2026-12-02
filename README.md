@@ -14,8 +14,8 @@ and a star schema.
 | Star schema with SCD Type 2 dimensions | Built |
 | Data quality gate and rejected-record quarantine | Built |
 | Reporting marts and report API | Built for the pages below |
-| Web dashboard: executive overview, sales, customer and inventory analytics | Built |
-| Web dashboard: stores, finance | Planned |
+| Web dashboard: executive overview, sales, store, customer and inventory analytics | Built |
+| Web dashboard: finance | Planned |
 | Power BI report, dbt, scheduling, Docker | Planned |
 
 The data is generated, not real, and priced in Philippine pesos. The generator also injects bad
@@ -57,6 +57,7 @@ rebuilds the reporting marts so that changed metric definitions apply.
 |------|---------|
 | Executive overview | Net revenue and growth, profit, margin, orders, order value, return rate, store ranking |
 | Sales analytics | Daily, monthly and yearly sales; sales by category, region and product; comparisons |
+| Store performance | Revenue and profit per store; stores compared with similar stores and a year earlier; a chart per store on one scale; regional performance; employee sales at the till |
 | Customer analytics | Active, new and returning customers; orders per customer and average order; RFM segments with revenue and lifetime value; customers by number of orders; top customers |
 | Inventory analytics | Stock value and units at the latest weekly count, stock alerts for items at or below their reorder point, weeks of cover, stock by category, region and product, weekly stock history |
 

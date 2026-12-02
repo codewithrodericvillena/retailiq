@@ -53,6 +53,10 @@ def customers(client, **parameters):
     return report(client, "customers", **parameters)
 
 
+def stores(client, **parameters):
+    return report(client, "stores", **parameters)
+
+
 def total(rows, measure):
     return sum(row["totals"][measure] for row in rows)
 
@@ -189,6 +193,7 @@ def test_a_month_cut_by_the_range_is_marked_partial(client):
     ("inventory", {"start": FIRST, "end": LAST, "category": "Furniture"}),
     ("sales", {"start": FIRST, "end": LAST, "grain": "week"}),
     ("customers", {"start": FIRST, "end": LAST, "grain": "week"}),
+    ("stores", {"start": FIRST, "end": LAST, "grain": "week"}),
     ("sales", {"start": FIRST, "end": LAST, "region": "x" * 51}),
 ])
 def test_invalid_requests_are_refused_in_one_error_shape(client, name, parameters):
@@ -462,6 +467,113 @@ def test_customer_comparison_is_the_same_report_for_the_earlier_period(client):
 
     assert march["comparison_totals"] == earlier["totals"]
     assert march["granularity"] == "day"
+
+
+def test_store_figures_match_the_overview_and_the_facts(client, loaded_warehouse):
+    result = stores(client)
+    everything = overview(client)
+
+    assert result["totals"]["net_revenue"] == pytest.approx(everything["totals"]["net_revenue"])
+    assert result["totals"]["gross_profit"] == pytest.approx(everything["totals"]["gross_profit"])
+    assert result["totals"]["orders"] == everything["totals"]["orders"]
+    gross, discounts = loaded_warehouse.execute(
+        "SELECT sum(gross_amount), sum(discount_amount) FROM gold.fact_sales").fetchone()
+    assert result["totals"]["gross_sales"] == pytest.approx(float(gross), abs=0.001)
+    assert result["totals"]["discount_rate"] == pytest.approx(float(discounts / gross))
+    for measure in ("net_revenue", "gross_profit", "orders"):
+        assert total(result["stores"], measure) == pytest.approx(result["totals"][measure])
+    revenue = [s["totals"]["net_revenue"] for s in result["stores"]]
+    assert revenue == sorted(revenue, reverse=True)
+    assert sum(s["revenue_share"] for s in result["stores"]) == pytest.approx(1)
+
+
+def test_regions_add_up_to_the_total_and_split_the_stores(client):
+    result = stores(client)
+
+    for measure in ("net_revenue", "gross_profit", "orders", "stores_trading"):
+        assert total(result["regions"], measure) == pytest.approx(result["totals"][measure])
+    assert sum(r["revenue_share"] for r in result["regions"]) == pytest.approx(1)
+    online = next(r for r in result["regions"] if r["key"] == "Online")
+    assert online["totals"]["revenue_per_store"] == pytest.approx(online["totals"]["net_revenue"])
+
+
+def test_stores_are_compared_with_stores_of_the_same_type(client):
+    result = stores(client)
+
+    physical = [s for s in result["stores"] if s["store_type"] == "Physical"]
+    days = sum(s["totals"]["trading_days"] for s in physical)
+    revenue = sum(s["totals"]["net_revenue"] for s in physical)
+    assert all(s["peer_revenue_per_day"] == pytest.approx(revenue / days) for s in physical)
+    assert all(s["peer_count"] == len(physical) for s in physical)
+    online = next(s for s in result["stores"] if s["store_type"] == "Online")
+    assert online["peer_count"] == 1
+    assert online["peer_revenue_per_day"] == pytest.approx(online["totals"]["revenue_per_day"])
+    for store in result["stores"]:
+        totals = store["totals"]
+        assert totals["revenue_per_day"] == pytest.approx(
+            totals["net_revenue"] / totals["trading_days"])
+
+
+def test_employee_sales_come_from_till_sales_and_match_the_facts(client, loaded_warehouse):
+    result = stores(client)
+    employees = result["employees"]
+
+    assert employees and all(e["store_code"] != "ONLINE" for e in employees)
+    sales_made = [e["net_sales"] for e in employees]
+    assert sales_made == sorted(sales_made, reverse=True)
+    best = employees[0]
+    net, orders = loaded_warehouse.execute("""
+        SELECT sum(f.net_amount), count(DISTINCT (f.source_system, f.transaction_id))
+        FROM gold.fact_sales AS f JOIN gold.dim_employee AS e USING (employee_key)
+        WHERE e.employee_code = %s""", [best["employee_code"]]).fetchone()
+    assert best["net_sales"] == pytest.approx(float(net), abs=0.001)
+    assert best["orders"] == orders
+    assert result["employee_net_sales"] == pytest.approx(sum(sales_made))
+    assert result["employee_net_sales"] < result["all_net_sales"]  # online has no cashier
+    all_sales = loaded_warehouse.execute(
+        "SELECT sum(net_amount) FROM gold.fact_sales").fetchone()[0]
+    assert result["all_net_sales"] == pytest.approx(float(all_sales), abs=0.001)
+
+
+def test_each_store_has_a_point_for_every_period(client):
+    result = stores(client)
+
+    codes = {s["key"] for s in result["stores"]}
+    assert {p["store_code"] for p in result["trend"]} == codes
+    assert len(result["trend"]) == len(codes) * 3 and result["granularity"] == "month"
+    for code in codes:
+        points = [p for p in result["trend"] if p["store_code"] == code]
+        expected = next(s for s in result["stores"] if s["key"] == code)
+        assert sum(p["net_revenue"] for p in points) == pytest.approx(
+            expected["totals"]["net_revenue"])
+        assert all(p["comparison_net_revenue"] is None for p in points)
+
+
+def test_store_region_filter_limits_every_section(client):
+    north = stores(client, region="North")
+
+    assert {s["region"] for s in north["stores"]} == {"North"}
+    assert [r["key"] for r in north["regions"]] == ["North"]
+    assert north["totals"]["net_revenue"] == pytest.approx(
+        overview(client, region="North")["totals"]["net_revenue"])
+    everyone = stores(client)
+    assert 0 < len(north["employees"]) < len(everyone["employees"])
+
+
+def test_store_comparison_period_is_the_same_report_for_the_earlier_period(client):
+    march = stores(client, start="2026-03-01", end=LAST, compare="previous_period")
+    earlier = stores(client, start="2026-01-29", end="2026-02-28", compare="previous_period")
+
+    assert march["comparison_totals"]["net_revenue"] == pytest.approx(
+        earlier["totals"]["net_revenue"])
+    first = march["stores"][0]
+    before = next(s for s in earlier["stores"] if s["key"] == first["key"])
+    assert first["comparison_totals"]["net_revenue"] == pytest.approx(
+        before["totals"]["net_revenue"])
+    moved = {e["employee_code"]: e["comparison_net_sales"] for e in march["employees"]}
+    for e in earlier["employees"][:5]:
+        if e["employee_code"] in moved:
+            assert moved[e["employee_code"]] == pytest.approx(e["net_sales"])
 
 
 def test_empty_warehouse_reports_no_data(warehouse):

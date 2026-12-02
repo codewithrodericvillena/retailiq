@@ -6,6 +6,7 @@ CREATE SCHEMA IF NOT EXISTS analytics;
 
 DROP VIEW IF EXISTS analytics.inventory_position;
 DROP FUNCTION IF EXISTS analytics.customer_rfm(date, text);
+DROP MATERIALIZED VIEW IF EXISTS analytics.daily_employee_sales;
 DROP MATERIALIZED VIEW IF EXISTS analytics.daily_customer_activity;
 DROP MATERIALIZED VIEW IF EXISTS analytics.daily_store_performance;
 DROP MATERIALIZED VIEW IF EXISTS analytics.daily_product_sales;
@@ -71,6 +72,8 @@ totals AS (
     SELECT full_date, date_key, store_key, store_code, region,
            sum(units_sold) AS units_sold,
            sum(units_returned) AS units_returned,
+           sum(gross_sales) AS gross_sales,
+           sum(discounts) AS discounts,
            sum(net_sales) AS net_sales,
            sum(refunds) AS refunds,
            sum(net_revenue) AS net_revenue,
@@ -194,3 +197,25 @@ LANGUAGE sql STABLE AS $$
                  (5, 'At risk'), (6, 'Hibernating')) AS names (segment_order, segment)
       USING (segment_order)
 $$;
+
+-- One row per day, employee and store: what each person sold at the till. Only sales made by an
+-- identified employee are here; online orders have no cashier (employee_key -1) and are left
+-- out. The employee code is the identity, and the store is where the sale happened, so a person
+-- who transfers has rows for both stores. Returns carry no employee and are not netted off, so
+-- the measure is net sales (after discounts, before refunds).
+CREATE MATERIALIZED VIEW analytics.daily_employee_sales AS
+SELECT d.full_date, f.date_key, e.employee_code, s.store_code, s.region,
+       count(DISTINCT (f.source_system, f.transaction_id)) AS orders,
+       sum(f.quantity) AS units_sold,
+       sum(f.gross_amount) AS gross_sales,
+       sum(f.discount_amount) AS discounts,
+       sum(f.net_amount) AS net_sales
+FROM gold.fact_sales AS f
+JOIN gold.dim_employee AS e USING (employee_key)
+JOIN gold.dim_store AS s USING (store_key)
+JOIN gold.dim_date AS d USING (date_key)
+WHERE f.employee_key > 0
+GROUP BY d.full_date, f.date_key, e.employee_code, s.store_code, s.region;
+
+CREATE UNIQUE INDEX daily_employee_sales_key
+    ON analytics.daily_employee_sales (full_date, employee_code, store_code);
