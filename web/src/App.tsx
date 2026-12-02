@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { NavLink, Route, Routes, useLocation, useSearchParams } from 'react-router';
 
 import type { ReportApi } from './api/api-client';
@@ -27,6 +28,18 @@ export function App({ api }: { api: ReportApi }) {
   const [parameters] = useSearchParams();
   const { pathname } = useLocation();
   const search = sharedSearch(parameters);
+  const content = useRef<HTMLElement>(null);
+  const isFirstRender = useRef(true);
+
+  // A new page is announced by moving focus to its heading, so keyboard and screen reader users
+  // learn the page changed. The first load keeps focus where the browser put it.
+  useEffect(() => {
+    if (isFirstRender.current) {
+      isFirstRender.current = false;
+      return;
+    }
+    content.current?.querySelector('h1')?.focus();
+  }, [pathname]);
 
   return (
     <>
@@ -51,7 +64,7 @@ export function App({ api }: { api: ReportApi }) {
           )}
         </div>
       </header>
-      <main id="content" className={styles.content}>
+      <main id="content" className={styles.content} ref={content}>
         {/* A new page gets a fresh boundary, so one failure does not follow the reader. */}
         <ErrorBoundary key={pathname}>
           <Routes>

@@ -43,7 +43,7 @@ export function ReportPage<Report extends LoadedReport>(properties: ReportPagePr
   return (
     <div className={styles.page}>
       <title>{`${title} · RetailIQ`}</title>
-      <h1 className={styles.heading}>{title}</h1>
+      <h1 className={styles.heading} tabIndex={-1}>{title}</h1>
       {dataset.data ? (
         <FilteredReport {...properties} dataset={dataset.data} />
       ) : dataset.isError ? (
