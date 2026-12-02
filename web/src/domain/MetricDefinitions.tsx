@@ -36,6 +36,10 @@ const DEFINITIONS = {
   'Similar stores': 'The stores of the same type: physical stores are compared with each other. The online channel has none.',
   'Employee net sales': 'What an employee sold at the till, after discounts and before refunds, because a return does not record who made the sale.',
   'Items per order': 'Units sold divided by orders.',
+  'Net sales': 'Gross sales minus discounts, before refunds.',
+  'Cost of goods sold': 'The cost of the goods sold, minus the cost of those that were returned.',
+  'Refund rate': 'Refunds divided by net sales.',
+  'Payments received': 'Money received by payment method. It should equal net sales for the same days.',
 } as const;
 
 export type Term = keyof typeof DEFINITIONS;
