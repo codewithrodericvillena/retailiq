@@ -116,7 +116,7 @@ file in the same run delivers again; recorded, and left out of the reject limit)
 
 | Severity | Checks |
 |----------|--------|
-| Critical, rolls back | One current version per dimension code; no overlapping version ranges; silver-to-gold reconciliation for sales, returns, payments and inventory; reporting marts (product, store, customer and employee) equal the facts; returns not above the quantity or amount sold; rejects at most 5% of records received |
+| Critical, rolls back | One current version per dimension code; no overlapping version ranges; silver-to-gold reconciliation for sales, returns, payments and inventory; reporting marts (product, store, customer, employee and payment) equal the facts; returns not above the quantity or amount sold; rejects at most 5% of records received |
 | Warning, recorded | Payments differ from transaction total; unresolved customer or employee code; current customers without email; a weekly stock count with fewer items than the largest count |
 
 ## Metric definitions
@@ -167,6 +167,30 @@ would be a guess, and the generated data keeps cover between about one and seven
 `COVER_WEEKS` in `reporting.py` sets the eight weeks; the page definitions state the same number.
 Units sold join the stock rows by region and product, so a store that changed region between sale
 and count is counted in its region at the time of each.
+
+### Finance definitions
+
+The income statement is summed from `analytics.daily_product_sales`, so every page agrees on
+revenue and profit; a test compares the finance totals with the overview and the sales page.
+`analytics.daily_payments` has one row per day, store and payment method.
+
+| Line | Definition |
+|------|------------|
+| Gross sales | Quantity × price, before discounts and refunds |
+| Discounts | Discount amounts on the sales lines |
+| Net sales | Gross sales − discounts |
+| Refunds | Refund amounts, dated by the return |
+| Net revenue | Net sales − refunds |
+| Cost of goods sold | Cost of what was sold, minus the cost of what was returned |
+| Gross profit | Net revenue − cost of goods sold |
+| Gross margin | Gross profit ÷ net revenue |
+| Discount rate | Discounts ÷ gross sales |
+| Refund rate | Refunds ÷ net sales (money; the return rate elsewhere counts units) |
+| Payments received | `sum(fact_payments.amount)` by method; the page compares it with net sales and states any difference |
+
+A bucket can have negative net revenue when its refunds exceed its sales, because a refund
+counts on the day of the return. Refunds by reason read `fact_returns` directly: it holds a few
+thousand rows a year, so a mart would add nothing.
 
 ### Store definitions
 
@@ -249,6 +273,7 @@ flowchart LR
 |------|---------|----------|
 | Executive overview | `/` | `GET /api/overview` |
 | Sales analytics | `/sales` | `GET /api/sales` (also takes `category` and `grain`) |
+| Financial analytics | `/finance` | `GET /api/finance` (also takes `grain`) |
 | Store performance | `/stores` | `GET /api/stores` (also takes `grain`) |
 | Customer analytics | `/customers` | `GET /api/customers` (also takes `grain`) |
 | Inventory analytics | `/inventory` | `GET /api/inventory` (also takes `category`) |
@@ -300,6 +325,8 @@ unit in the column header. See [design-review.md](design-review.md).
 - A deletion in a source system is not detected.
 - Stock history is weekly, so the page cannot show a stock-out that began and ended between two
   counts.
+- Payments are dated by when they were made, which for these sources is the sale date. A source
+  that pays later would show a difference on the payments line until the money arrives.
 - Employee sales cover only till sales, and the list stops at the 100 employees with the most
   sales. A transfer between stores shows under the store where most was sold.
 - Customer figures cover only orders with a customer attached. A customer who signs up but does not

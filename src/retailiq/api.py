@@ -338,6 +338,86 @@ class Stores(BaseModel):
     trend: list[StoreTrendPoint]
 
 
+class FinanceMetrics(BaseModel):
+    """The income statement lines. Defaults describe a period with no trading."""
+
+    gross_sales: float = 0
+    discounts: float = 0
+    net_sales: float = 0
+    refunds: float = 0
+    net_revenue: float = 0
+    cost_of_goods_sold: float = 0
+    gross_profit: float = 0
+    gross_margin: float | None = None
+    discount_rate: float | None = None
+    refund_rate: float | None = None
+
+
+class FinanceMember(BaseModel):
+    """One category or region."""
+
+    key: str
+    totals: FinanceMetrics
+    comparison_totals: FinanceMetrics | None
+
+
+class RefundMetrics(BaseModel):
+    returns: int = 0
+    units_returned: int = 0
+    refunds: float = 0
+
+
+class RefundReason(BaseModel):
+    key: str
+    totals: RefundMetrics
+    comparison_totals: RefundMetrics | None
+
+
+class PaymentMetrics(BaseModel):
+    payments: int = 0
+    amount: float = 0
+    average_payment: float | None = None
+    share: float | None = None
+
+
+class PaymentMethod(BaseModel):
+    key: str
+    totals: PaymentMetrics
+    comparison_totals: PaymentMetrics | None
+
+
+class FinanceTrendPoint(BaseModel):
+    period_start: date
+    is_partial: bool
+    net_revenue: float
+    gross_profit: float
+    cost_of_goods_sold: float
+    discounts: float
+    refunds: float
+    gross_margin: float | None
+    comparison_net_revenue: float | None
+    comparison_gross_profit: float | None
+    comparison_cost_of_goods_sold: float | None
+    comparison_discounts: float | None
+    comparison_refunds: float | None
+    comparison_gross_margin: float | None
+
+
+class Finance(BaseModel):
+    period: Period
+    comparison_period: Period | None
+    granularity: reporting.Grain
+    totals: FinanceMetrics
+    comparison_totals: FinanceMetrics | None
+    categories: list[FinanceMember]
+    regions: list[FinanceMember]
+    refund_reasons: list[RefundReason]
+    payment_methods: list[PaymentMethod]
+    payments_total: PaymentMetrics | None
+    comparison_payments_total: PaymentMetrics | None
+    trend: list[FinanceTrendPoint]
+
+
 class ApiError(Exception):
     """A request the API refuses, with a message that is safe to show."""
 
@@ -476,6 +556,13 @@ def read_stores(
     connection: Connection, selection: Selected, grain: reporting.Grain | None = None
 ) -> dict:
     return _serialisable(reporting.stores(connection, selection, grain), StoreMetrics)
+
+
+@app.get("/api/finance", response_model=Finance)
+def read_finance(
+    connection: Connection, selection: Selected, grain: reporting.Grain | None = None
+) -> dict:
+    return _serialisable(reporting.finance(connection, selection, grain), FinanceMetrics)
 
 
 def check_category(connection: psycopg.Connection, category: str | None) -> None:
