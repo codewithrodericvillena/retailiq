@@ -303,6 +303,19 @@ shown with an arrow and wording, not colour alone. Sections are set apart by rul
 cards. Amounts are Philippine pesos, formatted in `web/src/lib/format-values.ts`; tables name the
 unit in the column header. See [design-review.md](design-review.md).
 
+## Running and monitoring
+
+`python -m retailiq run` is ingest plus transform for a scheduler. It logs to
+`logs/retailiq.log` (rotated) and exits 1 on an unrecognised source file, a failed critical check
+or an unreachable database. `status` reads `etl.pipeline_run` and `etl.dq_result` and reports the
+last run, the last successful load, files waiting, warning checks from the last good run and any
+problem: a failed run, a run stuck for over an hour, or data older than `--max-age-hours`
+(default 36). It exits 1 when there is a problem, so a scheduler or a script can alert on it.
+
+GitHub Actions runs flake8 and the Python tests against a PostgreSQL 18 service, and the type
+check, lint, tests, build and a dependency audit for the web app, on every pull request and every
+push to `main`.
+
 ## Design decisions
 
 | Decision | Reason | Revisit when |
