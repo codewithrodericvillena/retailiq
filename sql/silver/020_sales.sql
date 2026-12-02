@@ -1,5 +1,5 @@
 -- POS lines are flat CSV rows; e-commerce orders nest their lines. Both become silver.sales_line.
--- shortcut: a sale whose product or store arrives in a later run is rejected; replay the file then.
+-- Known limit: a sale whose product or store arrives in a later run is rejected; replay the file then.
 
 INSERT INTO silver.rejected_record (run_id, file_id, row_number, entity, reason, record)
 SELECT etl.current_run_id(), file_id, row_number, entity, 'order_without_lines', payload

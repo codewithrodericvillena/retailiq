@@ -1,5 +1,5 @@
 -- One row per check: how many records violate it. Any failing critical check rolls the run back.
--- shortcut: reconciliations scan whole tables; limit them to changed rows past a few million facts.
+-- Known limit: reconciliations scan whole tables; limit them to changed rows past a few million facts.
 WITH dimension_version AS (
     SELECT 'product' AS dimension, product_code AS code, effective_from, effective_to, is_current
     FROM gold.dim_product WHERE product_key > 0
