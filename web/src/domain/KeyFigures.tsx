@@ -6,7 +6,7 @@ export type Figure = {
   value: string;
   change: number | null;
   unit?: 'percent' | 'points';
-  higherIsBetter?: boolean;
+  higherIsBetter?: boolean | null;
 };
 
 type KeyFiguresProps = {
@@ -24,7 +24,11 @@ export function KeyFigures({ headline, supporting, comparisonLabel }: KeyFigures
         <h2 className={styles.label}>{headline.label}</h2>
         <p className={styles.hero}>{headline.value}</p>
         <p>
-          <Delta change={headline.change} />
+          <Delta
+            change={headline.change}
+            unit={headline.unit}
+            higherIsBetter={headline.higherIsBetter}
+          />
           {comparisonLabel && <span className={styles.context}> vs {comparisonLabel}</span>}
         </p>
       </div>

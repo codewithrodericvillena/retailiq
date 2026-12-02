@@ -45,6 +45,10 @@ def sales(client, **parameters):
     return report(client, "sales", **parameters)
 
 
+def inventory(client, **parameters):
+    return report(client, "inventory", **parameters)
+
+
 def total(rows, measure):
     return sum(row["totals"][measure] for row in rows)
 
@@ -178,6 +182,7 @@ def test_a_month_cut_by_the_range_is_marked_partial(client):
     ("overview", {"start": FIRST, "end": LAST, "compare": "something"}),
     ("overview", {"start": "soon", "end": LAST}),
     ("sales", {"start": FIRST, "end": LAST, "category": "Furniture"}),
+    ("inventory", {"start": FIRST, "end": LAST, "category": "Furniture"}),
     ("sales", {"start": FIRST, "end": LAST, "grain": "week"}),
     ("sales", {"start": FIRST, "end": LAST, "region": "x" * 51}),
 ])
@@ -187,6 +192,124 @@ def test_invalid_requests_are_refused_in_one_error_shape(client, name, parameter
     assert response.status_code == 422
     error = response.json()["error"]
     assert error["code"] and error["message"]
+
+
+# Counts are taken on Mondays. 30 March 2026 is the last one in the data.
+LAST_COUNT = date(2026, 3, 30)
+STOCK_SUMS = ("items", "units_on_hand", "inventory_value", "items_below_reorder",
+              "items_out_of_stock", "units_sold")
+
+
+def count_in_facts(connection, day, region=None):
+    """Stock for one count, read straight from the fact table."""
+    query = """
+        SELECT count(*), sum(f.quantity_on_hand), sum(f.inventory_value),
+               count(*) FILTER (WHERE f.quantity_on_hand <= f.reorder_point),
+               count(*) FILTER (WHERE f.quantity_on_hand = 0)
+        FROM gold.fact_inventory AS f
+        JOIN gold.dim_store AS s USING (store_key)
+        WHERE f.date_key = etl.date_key(%(day)s)
+          AND (%(region)s::text IS NULL OR s.region = %(region)s::text)"""
+    return connection.execute(query, {"day": day, "region": region}).fetchone()
+
+
+def test_inventory_reads_the_latest_count_and_matches_the_facts(client, loaded_warehouse):
+    result = inventory(client)
+    items, units, value, below, empty = count_in_facts(loaded_warehouse, LAST_COUNT)
+
+    assert result["as_of"] == LAST_COUNT.isoformat()
+    totals = result["totals"]
+    assert (totals["items"], totals["units_on_hand"], totals["items_below_reorder"],
+            totals["items_out_of_stock"]) == (items, units, below, empty)
+    assert totals["inventory_value"] == pytest.approx(float(value), abs=0.001)
+
+
+def test_every_inventory_breakdown_adds_up_to_the_total(client):
+    result = inventory(client)
+
+    for breakdown in ("categories", "regions", "products"):
+        for measure in STOCK_SUMS:
+            assert total(result[breakdown], measure) == pytest.approx(
+                result["totals"][measure]), f"{breakdown} {measure}"
+    values = [m["totals"]["inventory_value"] for m in result["products"]]
+    assert values == sorted(values, reverse=True)
+
+
+def test_weeks_of_cover_uses_the_eight_weeks_of_sales_before_the_count(client, loaded_warehouse):
+    result = inventory(client)
+    query = """
+        SELECT coalesce(sum(quantity), 0) FROM gold.fact_sales
+        WHERE date_key BETWEEN etl.date_key(%(day)s - 56) AND etl.date_key(%(day)s - 1)"""
+    sold = loaded_warehouse.execute(query, {"day": LAST_COUNT}).fetchone()[0]
+
+    totals = result["totals"]
+    assert result["cover_weeks"] == 8
+    assert totals["units_sold"] == sold
+    assert totals["weeks_of_cover"] == pytest.approx(totals["units_on_hand"] / (sold / 8))
+
+
+def test_alerts_list_every_item_at_or_below_its_reorder_point_most_urgent_first(client):
+    result = inventory(client)
+    alerts = result["alerts"]
+
+    assert len(alerts) == result["totals"]["items_below_reorder"]
+    assert all(a["quantity_on_hand"] <= a["reorder_point"] for a in alerts)
+    assert sum(a["is_out_of_stock"] for a in alerts) == result["totals"]["items_out_of_stock"]
+    stockouts = [a["is_out_of_stock"] for a in alerts]
+    assert stockouts == sorted(stockouts, reverse=True)
+    cover = [a["weeks_of_cover"] for a in alerts
+             if not a["is_out_of_stock"] and a["weeks_of_cover"] is not None]
+    assert cover == sorted(cover)
+
+
+def test_inventory_history_has_one_point_per_weekly_count(client):
+    result = inventory(client)
+
+    dates = [date.fromisoformat(p["snapshot_date"]) for p in result["trend"]]
+    assert len(dates) == 13 and dates[-1] == LAST_COUNT
+    assert all(d.weekday() == 0 for d in dates)
+    last = result["trend"][-1]
+    assert last["inventory_value"] == pytest.approx(result["totals"]["inventory_value"])
+    assert last["items_below_reorder"] == result["totals"]["items_below_reorder"]
+
+
+def test_a_period_that_ends_between_counts_reads_the_count_before_it(client):
+    result = inventory(client, start="2026-02-01", end="2026-02-26")
+
+    assert result["as_of"] == "2026-02-23"
+    assert result["trend"][-1]["snapshot_date"] == "2026-02-23"
+
+
+def test_a_period_before_the_first_count_reports_no_stock(client):
+    result = inventory(client, start="2026-01-01", end="2026-01-03")
+
+    assert result["as_of"] is None
+    assert result["totals"]["items"] == 0
+    assert (result["products"], result["alerts"], result["trend"]) == ([], [], [])
+
+
+def test_inventory_is_compared_with_the_count_at_the_end_of_the_earlier_period(client):
+    march = inventory(client, start="2026-03-01", end=LAST, compare="previous_period")
+    earlier = inventory(client, start="2026-01-29", end="2026-02-28", compare="previous_period")
+
+    assert march["comparison_as_of"] == earlier["as_of"] == "2026-02-23"
+    assert march["comparison_totals"] == earlier["totals"]
+    assert inventory(client)["comparison_totals"] is None  # data does not reach back a year
+
+
+def test_inventory_filters_limit_every_figure(client, loaded_warehouse):
+    everything = inventory(client)
+    apparel = inventory(client, category="Apparel")
+    north = inventory(client, region="North")
+
+    expected = next(c for c in everything["categories"] if c["key"] == "Apparel")
+    assert apparel["totals"]["inventory_value"] == expected["totals"]["inventory_value"]
+    assert {p["category"] for p in apparel["products"]} == {"Apparel"}
+    assert {a["category"] for a in apparel["alerts"]} == {"Apparel"}
+    items, _, value, *_ = count_in_facts(loaded_warehouse, LAST_COUNT, region="North")
+    assert north["totals"]["items"] == items
+    assert north["totals"]["inventory_value"] == pytest.approx(float(value), abs=0.001)
+    assert {a["region"] for a in north["alerts"]} == {"North"}
 
 
 def test_empty_warehouse_reports_no_data(warehouse):

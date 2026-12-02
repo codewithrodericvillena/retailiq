@@ -4,6 +4,7 @@ import type { ReportApi } from './api/api-client';
 import { useDataset } from './api/useReportQueries';
 import styles from './App.module.css';
 import { formatDate, formatTimestamp } from './lib/format-values';
+import { InventoryPage } from './pages/inventory/InventoryPage';
 import { OverviewPage } from './pages/overview/OverviewPage';
 import { SalesPage } from './pages/sales/SalesPage';
 import { sharedSearch } from './pages/useReportFilters';
@@ -12,6 +13,7 @@ import { ErrorBoundary, StatusMessage } from './ui';
 const PAGES = [
   { path: '/', name: 'Overview', Page: OverviewPage },
   { path: '/sales', name: 'Sales', Page: SalesPage },
+  { path: '/inventory', name: 'Inventory', Page: InventoryPage },
 ];
 
 export function App({ api }: { api: ReportApi }) {
@@ -54,7 +56,7 @@ export function App({ api }: { api: ReportApi }) {
               path="*"
               element={
                 <StatusMessage title="There is no page at this address">
-                  Choose Overview or Sales above.
+                  Choose a page from the menu above.
                 </StatusMessage>
               }
             />

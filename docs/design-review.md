@@ -39,6 +39,16 @@ Severity: **P1** breaks the experience or exposes data, **P2** noticeable, **P3*
 | Chart axis steps such as ₱9.5M | Browser screenshot | Round steps |
 | Sales breakdown query took 1.43 s and the trend query 0.65 s | SQL review, then query plans | Rows reduced before grouping: 0.38 s and 0.05 s |
 
+### Found while building the inventory page
+
+| Finding | Found by | Fix |
+|---------|----------|-----|
+| The headline figure ignored its "do not judge" setting, so a rise in stock value showed as good | Page test | The headline passes the setting on like the other figures |
+| A stock rise or fall is neither good nor bad, but every change was coloured as one | Own review of the page | Changes in value, units and cover show arrow and wording without colour; only alerts and stock-outs are coloured |
+| Words in the alerts table (store, status) were right-aligned like numbers | Browser screenshot | Text columns are left-aligned |
+| Page tests failed at random on a busy machine, looking for content after one second | Test runs | Wait up to five seconds, as the rendering is slow in the test browser |
+| A chart written for revenue could not show stock | Own review of the page | The chart takes plain points and formatters; revenue and stock share it and its section |
+
 ## Measured results
 
 Measured on the development PC against two years of generated data.
@@ -54,6 +64,7 @@ Measured on the development PC against two years of generated data.
 | Largest contentful paint / layout shift, local server | At most 1.08 s / 0.06 |
 | Warehouse data quality audit, sales lines | 17 of 17 checks pass |
 | Warehouse data quality audit, customers | 3 of 4: the 23 failures are invalid emails the pipeline blanks on purpose |
+| Warehouse data quality audit, stock counts | 9 of 9 checks pass (54,810 rows) |
 | Dependency audit (`npm audit`, `pip-audit`) | No known vulnerabilities |
 
 ## Advice not followed
@@ -88,6 +99,13 @@ apply, as the server is written in Python.
 
 The critique and audit skills ask for scores from independent reviewers. This review had a single
 reviewer, so no scores are given.
+
+## Inventory page
+
+Built after this review, on the same design system. The review skills were not run again on it:
+the page was checked with the design anti-pattern detector (no findings, source and live page),
+the accessibility scan (no violations at 375, 768 and 1440 px), the data quality check runner and
+a browser pass of every control. A fresh critique and audit of the page is still to do.
 
 ## Not checked
 
