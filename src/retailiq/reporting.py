@@ -287,6 +287,61 @@ def stores(
     }
 
 
+def finance(
+    connection: psycopg.Connection, selection: Selection, grain: Grain | None
+) -> dict:
+    """The income statement, profitability by category and region, refunds and payments."""
+    grain = grain or default_grain(selection.period)
+    parameters = _range_parameters(selection)
+    rows = _query(connection, "finance_summary", parameters)
+    by_key = {(row["period"], row["breakdown"], row["member"]): row for row in rows}
+    payments = {(row["period"], row["member"]): row
+                for row in _query(connection, "payment_methods", parameters)}
+    refunds = _query(connection, "refunds_by_reason", parameters)
+    earlier_refunds = {row["reason"]: row for row in refunds if row["period"] == "comparison"}
+
+    def members(breakdown: str) -> list[dict]:
+        return [
+            {
+                "key": row["member"],
+                "totals": row,
+                "comparison_totals": by_key.get(("comparison", breakdown, row["member"])),
+            }
+            for row in rows
+            if row["period"] == "current" and row["breakdown"] == breakdown
+        ]
+
+    return {
+        **_header(selection),
+        "granularity": grain,
+        "totals": by_key.get(("current", "total", "total")),
+        "comparison_totals": by_key.get(("comparison", "total", "total")),
+        "categories": members("category"),
+        "regions": members("region"),
+        "refund_reasons": [
+            {"key": row["reason"], "totals": row,
+             "comparison_totals": earlier_refunds.get(row["reason"])}
+            for row in refunds if row["period"] == "current"
+        ],
+        "payment_methods": [
+            {"key": method, "totals": row,
+             "comparison_totals": payments.get(("comparison", method))}
+            for (period, method), row in payments.items()
+            if period == "current" and method != "total"
+        ],
+        "payments_total": payments.get(("current", "total")),
+        "comparison_payments_total": payments.get(("comparison", "total")),
+        "trend": _query(connection, "finance_trend", {
+            "start": selection.period.start,
+            "end": selection.period.end,
+            "grain": grain,
+            "shift_by": comparison_period(selection.period, selection.comparison)[1],
+            "region": selection.region,
+            "first_date": selection.first_date,
+        }),
+    }
+
+
 def _header(selection: Selection) -> dict:
     return {"period": selection.period, "comparison_period": selection.comparison_period}
 

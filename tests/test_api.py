@@ -57,6 +57,10 @@ def stores(client, **parameters):
     return report(client, "stores", **parameters)
 
 
+def finance(client, **parameters):
+    return report(client, "finance", **parameters)
+
+
 def total(rows, measure):
     return sum(row["totals"][measure] for row in rows)
 
@@ -194,6 +198,7 @@ def test_a_month_cut_by_the_range_is_marked_partial(client):
     ("sales", {"start": FIRST, "end": LAST, "grain": "week"}),
     ("customers", {"start": FIRST, "end": LAST, "grain": "week"}),
     ("stores", {"start": FIRST, "end": LAST, "grain": "week"}),
+    ("finance", {"start": FIRST, "end": LAST, "grain": "week"}),
     ("sales", {"start": FIRST, "end": LAST, "region": "x" * 51}),
 ])
 def test_invalid_requests_are_refused_in_one_error_shape(client, name, parameters):
@@ -574,6 +579,113 @@ def test_store_comparison_period_is_the_same_report_for_the_earlier_period(clien
     for e in earlier["employees"][:5]:
         if e["employee_code"] in moved:
             assert moved[e["employee_code"]] == pytest.approx(e["net_sales"])
+
+
+INCOME_LINES = ("gross_sales", "discounts", "net_sales", "refunds", "net_revenue",
+                "cost_of_goods_sold", "gross_profit")
+
+
+def test_income_statement_matches_the_facts_and_its_own_arithmetic(client, loaded_warehouse):
+    totals = finance(client)["totals"]
+    gross, discounts, net, cost, returned_cost, refunds = loaded_warehouse.execute("""
+        SELECT sum(gross_amount), sum(discount_amount), sum(net_amount), sum(cost_amount),
+               (SELECT coalesce(sum(cost_amount), 0) FROM gold.fact_returns),
+               (SELECT coalesce(sum(refund_amount), 0) FROM gold.fact_returns)
+        FROM gold.fact_sales""").fetchone()
+
+    assert totals["gross_sales"] == pytest.approx(float(gross), abs=0.001)
+    assert totals["discounts"] == pytest.approx(float(discounts), abs=0.001)
+    assert totals["net_sales"] == pytest.approx(float(net), abs=0.001)
+    assert totals["refunds"] == pytest.approx(float(refunds), abs=0.001)
+    assert totals["cost_of_goods_sold"] == pytest.approx(float(cost - returned_cost), abs=0.001)
+    assert totals["net_sales"] == pytest.approx(totals["gross_sales"] - totals["discounts"])
+    assert totals["net_revenue"] == pytest.approx(totals["net_sales"] - totals["refunds"])
+    assert totals["gross_profit"] == pytest.approx(
+        totals["net_revenue"] - totals["cost_of_goods_sold"])
+    assert totals["gross_margin"] == pytest.approx(totals["gross_profit"] / totals["net_revenue"])
+    assert totals["discount_rate"] == pytest.approx(totals["discounts"] / totals["gross_sales"])
+    assert totals["refund_rate"] == pytest.approx(totals["refunds"] / totals["net_sales"])
+
+
+def test_finance_agrees_with_the_other_reports(client):
+    result = finance(client)["totals"]
+
+    assert result["net_revenue"] == pytest.approx(overview(client)["totals"]["net_revenue"])
+    assert result["gross_profit"] == pytest.approx(overview(client)["totals"]["gross_profit"])
+    everything = sales(client)["totals"]
+    for line in ("gross_sales", "discounts", "refunds", "gross_profit"):
+        assert result[line] == pytest.approx(everything[line]), line
+
+
+def test_finance_breakdowns_add_up_to_the_statement(client):
+    result = finance(client)
+
+    for breakdown in ("categories", "regions"):
+        for line in INCOME_LINES:
+            assert total(result[breakdown], line) == pytest.approx(
+                result["totals"][line]), f"{breakdown} {line}"
+    profit = [m["totals"]["gross_profit"] for m in result["categories"]]
+    assert profit == sorted(profit, reverse=True)
+
+
+def test_refunds_by_reason_add_up_to_the_refunds(client, loaded_warehouse):
+    result = finance(client)
+    reasons = result["refund_reasons"]
+
+    assert total(reasons, "refunds") == pytest.approx(result["totals"]["refunds"], abs=0.001)
+    units = loaded_warehouse.execute("SELECT sum(quantity) FROM gold.fact_returns").fetchone()[0]
+    assert total(reasons, "units_returned") == units
+    amounts = [r["totals"]["refunds"] for r in reasons]
+    assert amounts == sorted(amounts, reverse=True)
+
+
+def test_payments_by_method_reconcile_to_net_sales(client):
+    result = finance(client)
+    methods = result["payment_methods"]
+
+    assert total(methods, "amount") == pytest.approx(result["payments_total"]["amount"])
+    assert result["payments_total"]["amount"] == pytest.approx(
+        result["totals"]["net_sales"], abs=0.001)
+    assert sum(m["totals"]["share"] for m in methods) == pytest.approx(1)
+    assert {m["key"] for m in methods} >= {"Cash", "Credit Card"}
+
+
+def test_finance_trend_adds_up_to_the_statement(client):
+    result = finance(client)
+    trend = result["trend"]
+
+    assert result["granularity"] == "month" and len(trend) == 3
+    for line in ("net_revenue", "gross_profit", "cost_of_goods_sold", "discounts", "refunds"):
+        assert sum(p[line] for p in trend) == pytest.approx(result["totals"][line]), line
+    for point in trend:
+        assert point["gross_margin"] == pytest.approx(
+            point["gross_profit"] / point["net_revenue"])
+        assert point["comparison_gross_profit"] is None  # data does not reach back a year
+
+
+def test_finance_region_filter_limits_every_section(client):
+    north = finance(client, region="North")
+
+    assert north["totals"]["gross_profit"] == pytest.approx(
+        sales(client, region="North")["totals"]["gross_profit"])
+    assert [r["key"] for r in north["regions"]] == ["North"]
+    assert north["payments_total"]["amount"] == pytest.approx(
+        north["totals"]["net_sales"], abs=0.001)
+    assert total(north["refund_reasons"], "refunds") == pytest.approx(
+        north["totals"]["refunds"], abs=0.001)
+
+
+def test_finance_comparison_is_the_same_statement_for_the_earlier_period(client):
+    march = finance(client, start="2026-03-01", end=LAST, compare="previous_period")
+    earlier = finance(client, start="2026-01-29", end="2026-02-28", compare="previous_period")
+
+    assert march["comparison_totals"] == earlier["totals"]
+    assert march["comparison_payments_total"]["amount"] == pytest.approx(
+        earlier["payments_total"]["amount"])
+    reasons = {r["key"]: r["totals"]["refunds"] for r in earlier["refund_reasons"]}
+    for reason in march["refund_reasons"]:
+        before = reason["comparison_totals"]
+        assert (before["refunds"] if before else None) == reasons.get(reason["key"])
 
 
 def test_empty_warehouse_reports_no_data(warehouse):

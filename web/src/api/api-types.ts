@@ -294,6 +294,80 @@ export type Stores = {
   trend: StoreTrendPoint[];
 };
 
+/** The income statement lines. Ratios are null when undefined. */
+export type FinanceMetrics = {
+  gross_sales: number;
+  discounts: number;
+  net_sales: number;
+  refunds: number;
+  net_revenue: number;
+  cost_of_goods_sold: number;
+  gross_profit: number;
+  gross_margin: number | null;
+  discount_rate: number | null;
+  refund_rate: number | null;
+};
+
+/** One category or region. */
+export type FinanceMember = {
+  key: string;
+  totals: FinanceMetrics;
+  comparison_totals: FinanceMetrics | null;
+};
+
+export type RefundMetrics = { returns: number; units_returned: number; refunds: number };
+
+export type RefundReason = {
+  key: string;
+  totals: RefundMetrics;
+  comparison_totals: RefundMetrics | null;
+};
+
+export type PaymentMetrics = {
+  payments: number;
+  amount: number;
+  average_payment: number | null;
+  share: number | null;
+};
+
+export type PaymentMethod = {
+  key: string;
+  totals: PaymentMetrics;
+  comparison_totals: PaymentMetrics | null;
+};
+
+export type FinanceTrendPoint = {
+  period_start: string;
+  is_partial: boolean;
+  net_revenue: number;
+  gross_profit: number;
+  cost_of_goods_sold: number;
+  discounts: number;
+  refunds: number;
+  gross_margin: number | null;
+  comparison_net_revenue: number | null;
+  comparison_gross_profit: number | null;
+  comparison_cost_of_goods_sold: number | null;
+  comparison_discounts: number | null;
+  comparison_refunds: number | null;
+  comparison_gross_margin: number | null;
+};
+
+export type Finance = {
+  period: DateRange;
+  comparison_period: DateRange | null;
+  granularity: Grain;
+  totals: FinanceMetrics;
+  comparison_totals: FinanceMetrics | null;
+  categories: FinanceMember[];
+  regions: FinanceMember[];
+  refund_reasons: RefundReason[];
+  payment_methods: PaymentMethod[];
+  payments_total: PaymentMetrics | null;
+  comparison_payments_total: PaymentMetrics | null;
+  trend: FinanceTrendPoint[];
+};
+
 export type ReportQuery = DateRange & { compare: Comparison; region: string | null };
 
 export type InventoryQuery = ReportQuery & { category: string | null };

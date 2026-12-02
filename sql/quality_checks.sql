@@ -128,6 +128,14 @@ WHERE (mart.orders, mart.units, mart.gross_sales, mart.discounts, mart.net_sales
       IS DISTINCT FROM (all_sales.gross_sales, all_sales.discounts)
 
 UNION ALL
+SELECT 'payment_mart_reconciles_to_facts', 'accuracy', 'critical', count(*)
+FROM (SELECT coalesce(sum(payments), 0) AS payments, coalesce(sum(amount), 0) AS amount
+      FROM analytics.daily_payments) AS mart,
+     (SELECT count(*) AS payments, coalesce(sum(amount), 0) AS amount
+      FROM gold.fact_payments) AS facts
+WHERE (mart.payments, mart.amount) IS DISTINCT FROM (facts.payments, facts.amount)
+
+UNION ALL
 SELECT 'reject_rate_above_5_percent', 'validity', 'critical',
        CASE WHEN rejected.bad > 0.05 * (received.total - rejected.superseded)
             THEN rejected.bad ELSE 0 END
