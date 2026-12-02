@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 import styles from './MetricDefinitions.module.css';
 
 /** Wording follows docs/architecture.md, "Metric definitions". */
@@ -12,11 +14,24 @@ const DEFINITIONS = {
   'Discount rate': 'Discounts divided by gross sales.',
   'Return rate': 'Units returned in the period divided by units sold in the period.',
   Share: 'The part of net revenue that the row contributes.',
+  Item: 'One product at one store or the online channel. Reorder points are set for items.',
+  'Inventory value': 'Units on hand at the count, valued at cost.',
+  'Weeks of cover':
+    'Units on hand divided by the average weekly units sold over the eight weeks before the '
+    + 'count. Low cover means a product sells through quickly; high cover means it moves slowly.',
+  'Reorder point': 'The stock level at which an item is reordered. Items at or below it are alerts.',
+  'Stock count': 'Stock is counted every Monday. A period shows the latest count inside it.',
 } as const;
 
 export type Term = keyof typeof DEFINITIONS;
 
-export function MetricDefinitions({ terms }: { terms: readonly Term[] }) {
+type MetricDefinitionsProps = {
+  terms: readonly Term[];
+  /** A closing note that applies to every term. */
+  children: ReactNode;
+};
+
+export function MetricDefinitions({ terms, children }: MetricDefinitionsProps) {
   return (
     <details className={styles.details}>
       <summary>How these figures are calculated</summary>
@@ -28,7 +43,7 @@ export function MetricDefinitions({ terms }: { terms: readonly Term[] }) {
           </div>
         ))}
       </dl>
-      <p>Refunds and returned units count on the date of the return, not of the sale.</p>
+      <p>{children}</p>
     </details>
   );
 }

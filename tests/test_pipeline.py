@@ -166,6 +166,23 @@ def test_failed_quality_gate_rolls_the_run_back(
                              WHERE processed_run_id IS NULL""") == (1,)
 
 
+def test_a_short_inventory_count_raises_a_warning_without_stopping_the_load(
+    warehouse, landing_copy
+):
+    snapshots = landing_copy / "2026-03" / "inventory" / "stock_snapshots.csv"
+    lines = snapshots.read_text().splitlines()
+    first_count = lines[1].split(",")[0]
+    dropped = [n for n, line in enumerate(lines[1:], 1) if line.startswith(first_count)][:3]
+    kept = [line for n, line in enumerate(lines) if n not in dropped]
+    snapshots.write_text("\n".join(kept) + "\n")
+
+    load(warehouse, landing_copy)
+
+    assert one(warehouse, """SELECT failed_count FROM etl.dq_result
+                             WHERE check_name = 'inventory_counts_are_complete'
+                             ORDER BY run_id DESC LIMIT 1""") == (1,)
+
+
 def test_unrecognised_source_file_is_refused(warehouse, landing_copy):
     (landing_copy / "2026-03" / "pos" / "mystery.csv").write_text("a\n1\n")
 

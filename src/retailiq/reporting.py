@@ -16,6 +16,10 @@ Grain = Literal["day", "month", "year"]
 # Longer ranges are charted by month unless the reader chooses otherwise.
 MAX_DAILY_TREND_DAYS = 62
 
+# Weeks of selling that "weeks of cover" is measured over. The reports state it in their
+# definitions, so change both together.
+COVER_WEEKS = 8
+
 
 @dataclass(frozen=True)
 class Period:
@@ -120,6 +124,60 @@ def sales(
         "categories": members("category"),
         "regions": members("region"),
         "products": members("product"),
+    }
+
+
+def inventory(
+    connection: psycopg.Connection, selection: Selection, category: str | None
+) -> dict:
+    """Stock at the latest weekly count in the period, beside the count a year or period earlier."""
+    comparison = selection.comparison_period
+    counts = {row["period"]: row["as_of"] for row in _query(connection, "inventory_counts", {
+        "end": selection.period.end,
+        "comparison_end": comparison.end if comparison else None,
+    })}
+    as_of, comparison_as_of = counts["current"], counts["comparison"]
+    report = {
+        **_header(selection),
+        "as_of": as_of,
+        "comparison_as_of": comparison_as_of,
+        "cover_weeks": COVER_WEEKS,
+        "totals": None, "comparison_totals": None,
+        "categories": [], "regions": [], "products": [], "alerts": [], "trend": [],
+    }
+    if as_of is None:
+        return report  # the data has no count on or before the period's end
+
+    stock = {"region": selection.region, "category": category, "cover_weeks": COVER_WEEKS}
+    rows = _query(connection, "inventory_breakdown",
+                  {**stock, "as_of": as_of, "comparison_as_of": comparison_as_of})
+    by_key = {(row["period"], row["breakdown"], row["member"]): row for row in rows}
+
+    def members(breakdown: str) -> list[dict]:
+        return [
+            {
+                "key": row["member"],
+                "name": row["name"],
+                "category": row["product_category"],
+                "totals": row,
+                "comparison_totals": by_key.get(("comparison", breakdown, row["member"])),
+            }
+            for row in rows
+            if row["period"] == "current" and row["breakdown"] == breakdown
+        ]
+
+    return {
+        **report,
+        "totals": by_key.get(("current", "total", None)),
+        "comparison_totals": by_key.get(("comparison", "total", None)),
+        "categories": members("category"),
+        "regions": members("region"),
+        "products": members("product"),
+        "alerts": _query(connection, "inventory_alerts", {**stock, "as_of": as_of}),
+        "trend": _query(connection, "inventory_trend", {
+            "start": selection.period.start, "end": selection.period.end,
+            "region": selection.region, "category": category,
+        }),
     }
 
 

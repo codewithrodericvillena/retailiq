@@ -1,5 +1,6 @@
 .better,
 .worse,
+.unjudged,
 .neutral {
   font-weight: var(--weight-medium);
   white-space: nowrap;
@@ -11,6 +12,10 @@
 
 .worse {
   color: var(--color-negative);
+}
+
+.unjudged {
+  color: var(--color-text);
 }
 
 .neutral {
