@@ -112,12 +112,18 @@ default). To run it every night at 02:00 with Windows Task Scheduler, from Power
 
 ```powershell
 $project = "C:\path\to\retailiq"
-etailiq"
 $action = New-ScheduledTaskAction -Execute "$project\.venv\Scripts\python.exe" `
     -Argument "-m retailiq run" -WorkingDirectory $project
+# Run later if the computer was off or asleep at 02:00, and keep going on battery.
+$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable `
+    -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 Register-ScheduledTask -TaskName "RetailIQ nightly load" -Action $action `
-    -Trigger (New-ScheduledTaskTrigger -Daily -At 2am)
+    -Trigger (New-ScheduledTaskTrigger -Daily -At 2am) -Settings $settings
 ```
+
+The task runs as you, only while you are signed in. Check it with
+`Get-ScheduledTaskInfo "RetailIQ nightly load"` (`LastTaskResult` 0 means success) and remove it with
+`Unregister-ScheduledTask "RetailIQ nightly load" -Confirm:$false`.
 
 Airflow, which the project plan names, needs Docker or Linux; this does the same job on one
 Windows computer.
