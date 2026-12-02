@@ -1,0 +1,16 @@
+/* The name cell of a ranked table: position, name and a line of context. */
+.row {
+  display: flex;
+}
+
+.rank {
+  flex: 0 0 1.75rem;
+  color: var(--color-text-muted);
+  font-weight: var(--weight-regular);
+}
+
+.detail {
+  display: block;
+  font-weight: var(--weight-regular);
+  color: var(--color-text-muted);
+}

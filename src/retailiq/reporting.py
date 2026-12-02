@@ -1,4 +1,4 @@
-"""Read side: report queries over the analytics mart."""
+"""Read side: report queries over the analytics marts."""
 
 import calendar
 from dataclasses import dataclass
@@ -11,8 +11,9 @@ from psycopg.rows import dict_row
 from retailiq.database import SQL_DIR
 
 Comparison = Literal["previous_year", "previous_period"]
+Grain = Literal["day", "month", "year"]
 
-# Longer ranges are charted by month so the trend stays readable.
+# Longer ranges are charted by month unless the reader chooses otherwise.
 MAX_DAILY_TREND_DAYS = 62
 
 
@@ -24,6 +25,22 @@ class Period:
     @property
     def days(self) -> int:
         return (self.end - self.start).days + 1
+
+
+@dataclass(frozen=True)
+class Selection:
+    """What a report covers, and what it is compared with."""
+
+    period: Period
+    comparison: Comparison
+    region: str | None
+    first_date: date
+
+    @property
+    def comparison_period(self) -> Period | None:
+        """None when the data does not reach back over the whole earlier period."""
+        previous = comparison_period(self.period, self.comparison)[0]
+        return previous if previous.start >= self.first_date else None
 
 
 def comparison_period(period: Period, comparison: Comparison) -> tuple[Period, str]:
@@ -43,48 +60,96 @@ def _year_before(day: date, *, keep_month_end: bool = False) -> date:
                 else min(day.day, last_day))
 
 
+def default_grain(period: Period) -> Grain:
+    return "day" if period.days <= MAX_DAILY_TREND_DAYS else "month"
+
+
 def dataset(connection: psycopg.Connection) -> dict:
     return _query(connection, "dataset", {})[0]
 
 
-def overview(
-    connection: psycopg.Connection,
-    period: Period,
-    comparison: Comparison,
-    region: str | None,
-    first_date: date,
-) -> dict:
-    previous, shift_by = comparison_period(period, comparison)
-    # Totals are only comparable when the data covers the whole comparison period.
-    comparable = previous.start >= first_date
-    parameters = {
-        "start": period.start,
-        "end": period.end,
-        "comparison_start": previous.start if comparable else None,
-        "comparison_end": previous.end if comparable else None,
-        "region": region,
-    }
-    rows = _query(connection, "store_performance", parameters)
+def overview(connection: psycopg.Connection, selection: Selection) -> dict:
+    rows = _query(connection, "store_performance", _range_parameters(selection))
     totals = {row["period"]: row for row in rows if row["store_code"] is None}
     stores = {(row["period"], row["store_code"]): row for row in rows if row["store_code"]}
-    granularity = "day" if period.days <= MAX_DAILY_TREND_DAYS else "month"
-    trend = _query(connection, "revenue_trend", {
-        "start": period.start, "end": period.end, "grain": granularity,
-        "shift_by": shift_by, "region": region, "first_date": first_date,
-    })
+    grain = default_grain(selection.period)
     return {
-        "period": period,
-        "comparison_period": previous if comparable else None,
-        "granularity": granularity,
+        **_header(selection),
+        "granularity": grain,
         "totals": totals.get("current"),
         "comparison_totals": totals.get("comparison"),
-        "trend": trend,
+        "trend": _trend(connection, selection, grain, category=None),
         # Rows arrive ordered by revenue, which is the ranking order.
         "stores": [
             {**row, "totals": row, "comparison_totals": stores.get(("comparison", code))}
             for (kind, code), row in stores.items() if kind == "current"
         ],
     }
+
+
+def sales(
+    connection: psycopg.Connection,
+    selection: Selection,
+    category: str | None,
+    grain: Grain | None,
+) -> dict:
+    parameters = {**_range_parameters(selection), "category": category}
+    rows = _query(connection, "sales_breakdown", parameters)
+    by_key = {(row["period"], row["breakdown"], row["member"]): row for row in rows}
+
+    def members(breakdown: str) -> list[dict]:
+        return [
+            {
+                "key": row["member"],
+                "name": row["name"],
+                "category": row["product_category"],
+                "totals": row,
+                "comparison_totals": by_key.get(("comparison", breakdown, row["member"])),
+            }
+            for row in rows
+            if row["period"] == "current" and row["breakdown"] == breakdown
+        ]
+
+    grain = grain or default_grain(selection.period)
+    return {
+        **_header(selection),
+        "granularity": grain,
+        "totals": by_key.get(("current", "total", None)),
+        "comparison_totals": by_key.get(("comparison", "total", None)),
+        "trend": _trend(connection, selection, grain, category),
+        "categories": members("category"),
+        "regions": members("region"),
+        "products": members("product"),
+    }
+
+
+def _header(selection: Selection) -> dict:
+    return {"period": selection.period, "comparison_period": selection.comparison_period}
+
+
+def _range_parameters(selection: Selection) -> dict:
+    previous = selection.comparison_period
+    return {
+        "start": selection.period.start,
+        "end": selection.period.end,
+        "comparison_start": previous.start if previous else None,
+        "comparison_end": previous.end if previous else None,
+        "region": selection.region,
+    }
+
+
+def _trend(
+    connection: psycopg.Connection, selection: Selection, grain: Grain, category: str | None
+) -> list[dict]:
+    return _query(connection, "revenue_trend", {
+        "start": selection.period.start,
+        "end": selection.period.end,
+        "grain": grain,
+        "shift_by": comparison_period(selection.period, selection.comparison)[1],
+        "region": selection.region,
+        "category": category,
+        "first_date": selection.first_date,
+    })
 
 
 def _query(connection: psycopg.Connection, name: str, parameters: dict) -> list[dict]:

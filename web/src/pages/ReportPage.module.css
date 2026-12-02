@@ -3,7 +3,17 @@
 .refreshing {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+}
+
+/* Close together: title, filters, report. */
+.page {
   gap: var(--space-6);
+}
+
+/* Further apart: the sections of the report. */
+.report,
+.refreshing {
+  gap: var(--space-12);
 }
 
 /* The previous figures stay in place, dimmed, while new ones load. */
@@ -16,7 +26,7 @@
 }
 
 .scope {
-  margin-bottom: calc(-1 * var(--space-3));
-  font-size: var(--text-table);
+  margin-bottom: calc(-1 * var(--space-6));
+  font-size: var(--text-caption);
   color: var(--color-text-muted);
 }

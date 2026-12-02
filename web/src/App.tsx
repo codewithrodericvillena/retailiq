@@ -1,23 +1,39 @@
+import { NavLink, Route, Routes, useLocation, useSearchParams } from 'react-router';
+
 import type { ReportApi } from './api/api-client';
 import { useDataset } from './api/useReportQueries';
 import styles from './App.module.css';
 import { formatDate, formatTimestamp } from './lib/format-values';
 import { OverviewPage } from './pages/overview/OverviewPage';
-import { ErrorBoundary } from './ui';
+import { SalesPage } from './pages/sales/SalesPage';
+import { sharedSearch } from './pages/useReportFilters';
+import { ErrorBoundary, StatusMessage } from './ui';
+
+const PAGES = [
+  { path: '/', name: 'Overview', Page: OverviewPage },
+  { path: '/sales', name: 'Sales', Page: SalesPage },
+];
 
 export function App({ api }: { api: ReportApi }) {
   const { data: dataset } = useDataset(api);
+  const [parameters] = useSearchParams();
+  const { pathname } = useLocation();
+  const search = sharedSearch(parameters);
 
   return (
     <>
       <a className={styles.skip} href="#content">Skip to the report</a>
       <header className={styles.header}>
         <div className={styles.bar}>
-          <a href="/" className={styles.brand}>
+          <NavLink to={{ pathname: '/', search }} className={styles.brand}>
             <img src="/retailiq-wordmark.png" alt="RetailIQ home" width={149} height={28} />
-          </a>
-          <nav aria-label="Main">
-            <a href="/" className={styles.navLink} aria-current="page">Overview</a>
+          </NavLink>
+          <nav aria-label="Main" className={styles.nav}>
+            {PAGES.map(({ path, name }) => (
+              <NavLink key={path} to={{ pathname: path, search }} end className={styles.navLink}>
+                {name}
+              </NavLink>
+            ))}
           </nav>
           {dataset?.last_date && (
             <p className={styles.freshness}>
@@ -28,8 +44,21 @@ export function App({ api }: { api: ReportApi }) {
         </div>
       </header>
       <main id="content" className={styles.content}>
-        <ErrorBoundary>
-          <OverviewPage api={api} />
+        {/* A new page gets a fresh boundary, so one failure does not follow the reader. */}
+        <ErrorBoundary key={pathname}>
+          <Routes>
+            {PAGES.map(({ path, Page }) => (
+              <Route key={path} path={path} element={<Page api={api} />} />
+            ))}
+            <Route
+              path="*"
+              element={
+                <StatusMessage title="There is no page at this address">
+                  Choose Overview or Sales above.
+                </StatusMessage>
+              }
+            />
+          </Routes>
         </ErrorBoundary>
       </main>
     </>

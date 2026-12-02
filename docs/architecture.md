@@ -121,13 +121,15 @@ file in the same run delivers again; recorded, and left out of the reject limit)
 
 ## Metric definitions
 
-Amounts and counts are defined once, in the materialized view
-`analytics.daily_store_performance` (one row per day and store). The transform run refreshes it in
-the same transaction as the facts. Ratios are computed from summed values in
-`sql/analytics/store_performance.sql`, never by averaging ratios.
+Amounts and units are defined once, in the materialized view `analytics.daily_product_sales`
+(one row per day, store and product version). `analytics.daily_store_performance` (one row per day
+and store) sums it and adds orders, which cannot be split by product. The transform run refreshes
+both in the same transaction as the facts, and a quality check reconciles them. Ratios are computed
+from summed values in `sql/analytics`, never by averaging ratios.
 
 | Metric | Definition |
 |--------|------------|
+| Gross sales | `sum(fact_sales.gross_amount)` (before discounts and returns) |
 | Net sales | `sum(fact_sales.net_amount)` (after discounts, before returns) |
 | Net revenue | Net sales − `sum(fact_returns.refund_amount)` |
 | Cost of goods sold | `sum(fact_sales.cost_amount)` − `sum(fact_returns.cost_amount)` |
@@ -135,7 +137,11 @@ the same transaction as the facts. Ratios are computed from summed values in
 | Gross margin | Gross profit ÷ net revenue |
 | Orders | Distinct (source system, transaction id) |
 | Average order value | Net sales ÷ orders |
+| Discount rate | Discounts ÷ gross sales |
 | Return rate | Units returned in the period ÷ units sold in the period |
+
+Category and region figures use the category and region in force when the sale happened. Product
+rows add up every version of a product and show its current name and category.
 
 Returns count on the date of the return, so a short period can contain returns of earlier sales.
 
@@ -147,15 +153,23 @@ Returns count on the date of the return, so a short period can contain returns o
 | Previous period | The same number of days immediately before |
 
 A total is compared only when data covers the whole earlier period; otherwise the dashboard says
-there is no comparison. Months cut by the selected range are marked partial, and both lines cover
-the same days.
+there is no comparison. Days, months or years cut by the selected range are marked partial, and
+both lines cover the same days.
 
 ## Dashboard
 
 ```mermaid
 flowchart LR
-    M[(analytics mart)] --> Q[sql/analytics] --> A[FastAPI<br/>read-only] --> W[React app]
+    M[(analytics marts)] --> Q[sql/analytics] --> A[FastAPI<br/>read-only] --> W[React app]
 ```
+
+| Page | Address | Endpoint |
+|------|---------|----------|
+| Executive overview | `/` | `GET /api/overview` |
+| Sales analytics | `/sales` | `GET /api/sales` (also takes `category` and `grain`) |
+
+`GET /api/dataset` gives the date range, regions, categories and last load. Errors always have the
+shape `{"error": {"code", "message"}}`.
 
 | Part | Responsibility |
 |------|----------------|
@@ -163,16 +177,21 @@ flowchart LR
 | `api.py` | Validates input, shapes responses, serves the built app |
 | `web/src/api` | Typed client and data-fetching hooks |
 | `web/src/ui` | Generic components; knows nothing about retail |
-| `web/src/domain` | Filters, key figures, trend chart, store ranking |
-| `web/src/pages` | Page composition and the filter state held in the URL |
+| `web/src/domain` | Filters, key figures, trend chart, rankings and breakdowns |
+| `web/src/pages` | `ReportPage` holds the states every page shares; filters and sorting live in the URL |
 
 Each request runs in one read-only, repeatable-read transaction, so the figures on a page agree
-even if a load commits meanwhile. The API binds to the loopback address and has no sign-in.
+even if a load commits meanwhile.
+
+**Security.** The API has no sign-in. It binds to the loopback address, answers only requests for
+`127.0.0.1` or `localhost` (which blocks DNS rebinding), sends a content security policy and related
+headers, serves no interactive documentation, and never returns database error text.
 
 Design rules: colour, spacing and type come from `web/src/styles/tokens.css`; every chart has a
 table view; every data view has loading, empty, error and loaded states; direction of change is
-shown with an arrow and wording, not colour alone. Amounts are displayed as US dollars, set in
-`web/src/lib/format-values.ts`.
+shown with an arrow and wording, not colour alone. Sections are set apart by rules and space, not
+cards. Amounts are Philippine pesos, formatted in `web/src/lib/format-values.ts`; tables name the
+unit in the column header. See [design-review.md](design-review.md).
 
 ## Design decisions
 
@@ -181,8 +200,9 @@ shown with an arrow and wording, not colour alone. Amounts are displayed as US d
 | Plain SQL run by a small Python runner | The brief puts dbt after the core pipeline; one dependency | Models need lineage tooling or several contributors: move to dbt Core |
 | No Airflow yet | It does not run natively on Windows and needs Docker or WSL | Scheduling is added |
 | Generated data | Public retail datasets lack inventory, employees and payments together, and give no control totals | A real source is available |
-| One currency | The sources carry one | A second currency appears |
-| Materialized view for reporting | Reports stay fast and always match the facts of a committed run | A refresh slows loads noticeably: refresh only changed days |
+| One currency, the Philippine peso | The sources carry one | A second currency appears |
+| Materialized views for reporting | Reports stay fast and always match the facts of a committed run | A refresh slows loads noticeably: refresh only changed days |
+| Marts dropped and rebuilt by `init-db` | A changed metric definition reaches existing warehouses without a migration tool | Rebuilding takes long enough to matter |
 | React, TypeScript and FastAPI | Full control over layout, states and accessibility | |
 
 ## Known limits
@@ -191,6 +211,6 @@ shown with an arrow and wording, not colour alone. Amounts are displayed as US d
   setting its `processed_run_id` back to `NULL`.
 - Replaying an older file on its own overwrites newer corrections to the same keys.
 - A back-dated master change does not re-point facts that are already loaded.
-- Schema scripts create missing objects but do not migrate existing tables.
+- Schema scripts create missing objects but do not migrate existing tables (marts excepted).
 - A deletion in a source system is not detected.
 - Master data is a full snapshot, so history is only as fine as the delivery frequency.
