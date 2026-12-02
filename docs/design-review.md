@@ -130,12 +130,34 @@ apply, as the server is written in Python.
 The critique and audit skills ask for scores from independent reviewers. This review had a single
 reviewer, so no scores are given.
 
-## Inventory, customer, store and finance pages
+## Audit of the inventory, customer, store and finance pages
 
-Built after this review, on the same design system. The review skills were not run again on them:
-the pages were checked with the design anti-pattern detector (no findings, source and live page),
-the accessibility scan (no violations at 375, 768 and 1440 px), the data quality check runner and
-a browser pass of every control. A fresh critique and audit of these pages is still to do.
+These pages were built on the same design system after the review above. They were audited
+afterwards in the categories of the builder `audit` skill (accessibility, performance, theming,
+responsive design, design anti-patterns), by one reviewer, with measurements where a measurement is
+possible. As before, no score is given: the skill asks for independent reviewers.
+
+**Anti-pattern verdict.** Pass. The design detector finds nothing in the source or the live pages.
+There are no gradients, glass effects, card grids or decorative motion; figures are set in the
+text typeface with tabular numbers; the only colour with meaning is green for good, red for bad,
+and neither is used for figures that are neither (stock value, costs, discounts).
+
+| # | Severity | Finding | Fix |
+|---|----------|---------|-----|
+| 1 | Medium | Changing page with the keyboard left focus on the menu link, and nothing announced the new page | Focus moves to the new page heading; the first load is left alone; a test covers both |
+| 2 | Low | "Largest store: RetailIQ Online" wrapped awkwardly and called the online channel a store | Shortened to "Largest: RetailIQ Online" |
+| 3 | Low | The compact money format printed "₱850.0K" on some Node versions and "₱850K" on others, so browsers could differ too | Minimum decimals stated explicitly; found by CI on Node 22 |
+| 4 | Low, left as it is | The small charts share one zero-based scale, so they look similar and flat | Honest scale; the table view has exact values |
+| 5 | Low, left as it is | The comparison line differs from the selected line by colour and lightness, not by pattern | Legend and tooltip name both; chart colours pass the colour-vision check |
+
+Checked and found sound, on all four pages:
+
+- Every control shows a visible keyboard focus ring; the tab order follows the page.
+- One `h1` per page, no skipped heading levels, one `main` and one `nav`, every table region and
+  every chart named, no image without a description.
+- No sideways page scroll from 320 to 1440 px, no touch target under 44 px, no axe violations.
+- Tables, share bars and key figures survive Windows high-contrast mode.
+- Costs are shown as positive amounts and changes in neutral figures are not coloured good or bad.
 
 ## Not checked
 
