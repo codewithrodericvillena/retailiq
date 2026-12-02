@@ -1,5 +1,7 @@
 # RetailIQ
 
+[![CI](https://github.com/codewithrodericvillena/retailiq/actions/workflows/ci.yml/badge.svg)](https://github.com/codewithrodericvillena/retailiq/actions/workflows/ci.yml)
+
 **Turning retail data into business intelligence.**
 
 A retail data warehouse built on PostgreSQL with a Bronze, Silver and Gold (Medallion) pipeline
@@ -15,7 +17,9 @@ and a star schema.
 | Data quality gate and rejected-record quarantine | Built |
 | Reporting marts and report API | Built for the pages below |
 | Web dashboard: executive overview, sales, store, customer, inventory and financial analytics | Built |
-| Power BI report, dbt, scheduling, Docker | Planned |
+| Scheduled loading (`run`) and health checks (`status`) | Built |
+| Continuous integration (tests on every pull request) | Built |
+| Power BI report, dbt, Airflow, Docker | Planned |
 
 The data is generated, not real, and priced in Philippine pesos. The generator also injects bad
 records and writes control totals, so the tests can show that warehouse figures match the sources
@@ -50,6 +54,22 @@ To load new data, add a batch folder under `data/landing` and run both again.
 `init-db` is also safe to repeat. Run it again after updating the code: it creates new objects and
 rebuilds the reporting marts so that changed metric definitions apply.
 
+## The dashboard
+
+Six pages, each with period, region and comparison filters that stay in the address, and each
+with loading, empty and error states.
+
+| | |
+|---|---|
+| ![Executive overview](docs/screenshots/overview.png) | ![Sales analytics](docs/screenshots/sales.png) |
+| **Executive overview**: revenue, profit, margin and store ranking | **Sales analytics**: revenue trend; sales by category, region and product |
+| ![Store performance](docs/screenshots/stores.png) | ![Customer analytics](docs/screenshots/customers.png) |
+| **Store performance**: stores against similar stores and a year earlier | **Customer analytics**: new and returning customers, RFM segments |
+| ![Inventory analytics](docs/screenshots/inventory.png) | ![Financial analytics](docs/screenshots/finance.png) |
+| **Inventory analytics**: stock value, alerts and weeks of cover | **Financial analytics**: income statement, profit, refunds and payments |
+
+The data model, pipeline and dashboard flow are drawn in [docs/architecture.md](docs/architecture.md).
+
 ## Run the dashboard
 
 | Page | Answers |
@@ -73,6 +93,34 @@ The server listens on this computer only. It has no sign-in, so do not expose it
 
 For front-end development, keep `serve` running and start `npm run dev` in `web`; Vite serves the
 app with live reload and forwards `/api` to port 8000.
+
+## Run on a schedule
+
+`run` does `ingest` and `transform` in one step. It logs to `logs/retailiq.log` (rotated, git-ignored)
+and exits with code 1 on any failure: an unrecognised source file, a failed quality check or an
+unreachable database. Run it as often as you like; with nothing new it does nothing.
+
+```powershell
+.venv\Scripts\python.exe -m retailiq run
+.venv\Scripts\python.exe -m retailiq status                    # exits 1 when something is wrong
+.venv\Scripts\python.exe -m retailiq status --max-age-hours 6  # how old the last load may be
+```
+
+`status` reports the last run, the last successful load, files waiting, warning checks from the
+last good run, and any problem: a failed or stuck run, or data older than the limit (36 hours by
+default). To run it every night at 02:00 with Windows Task Scheduler, from PowerShell:
+
+```powershell
+$project = "C:\path\to\retailiq"
+etailiq"
+$action = New-ScheduledTaskAction -Execute "$project\.venv\Scripts\python.exe" `
+    -Argument "-m retailiq run" -WorkingDirectory $project
+Register-ScheduledTask -TaskName "RetailIQ nightly load" -Action $action `
+    -Trigger (New-ScheduledTaskTrigger -Daily -At 2am)
+```
+
+Airflow, which the project plan names, needs Docker or Linux; this does the same job on one
+Windows computer.
 
 ## Check a load
 
@@ -100,6 +148,7 @@ UPDATE bronze.ingested_file SET processed_run_id = :failed_run_id WHERE file_id 
 ## Tests
 
 ```powershell
+.venv\Scripts\python.exe -m flake8 src tests
 .venv\Scripts\python.exe -m pytest
 cd web; npm test; npm run lint; npm run typecheck
 ```
@@ -110,7 +159,7 @@ the reason shown, when PostgreSQL is not reachable.
 ## Layout
 
 ```
-src/retailiq/      generator, bronze ingestion, pipeline runner, report API, CLI
+src/retailiq/      generator, bronze ingestion, pipeline runner, scheduled run and status, report API, CLI
 sql/schema/        tables, functions, procedures and the reporting mart
 sql/silver/        cleaning, validation, de-duplication
 sql/gold/          dimensions, facts and the mart refresh
@@ -120,6 +169,8 @@ web/src/ui/        generic interface components
 web/src/domain/    retail components
 web/src/pages/     one folder per dashboard page
 tests/
+.github/workflows/ci.yml   tests, lint, type check and build on every pull request
+docs/screenshots/      the images above
 docs/architecture.md    data model, lineage, quality rules, design decisions
 docs/design-review.md   interface and code review: findings, fixes, measurements
 ```

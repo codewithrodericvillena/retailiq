@@ -117,7 +117,7 @@ function StoreFigures({ report, comparisonLabel }: StoreFiguresProps) {
           unit: 'points',
         },
         {
-          label: largest ? `Largest store: ${largest.store_name}` : 'Largest store',
+          label: largest ? `Largest: ${largest.store_name}` : 'Largest',
           value: formatPercent(largest?.revenue_share ?? null),
           change: pointChange(largest?.revenue_share ?? null, earlierShare),
           unit: 'points',

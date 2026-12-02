@@ -21,8 +21,13 @@
   opacity: 0.55;
 }
 
+/* Focused by script when the page changes; a heading is not a control, so no ring. */
 .heading {
   font-size: var(--text-heading);
+}
+
+.heading:focus {
+  outline: none;
 }
 
 .scope {

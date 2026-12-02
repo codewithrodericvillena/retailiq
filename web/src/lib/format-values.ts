@@ -8,7 +8,9 @@ const wholeMoney = new Intl.NumberFormat(LOCALE, {
 });
 const exactMoney = new Intl.NumberFormat(LOCALE, { style: 'currency', currency: CURRENCY });
 const compactMoney = new Intl.NumberFormat(LOCALE, {
-  style: 'currency', currency: CURRENCY, notation: 'compact', maximumFractionDigits: 1,
+  // Stated, not left to each browser's default: some show "₱850.0K" and others "₱850K".
+  style: 'currency', currency: CURRENCY, notation: 'compact',
+  minimumFractionDigits: 0, maximumFractionDigits: 1,
 });
 const whole = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 });
 const oneDecimal = new Intl.NumberFormat(LOCALE, {
