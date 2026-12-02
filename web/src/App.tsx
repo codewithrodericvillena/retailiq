@@ -8,12 +8,14 @@ import { CustomersPage } from './pages/customers/CustomersPage';
 import { InventoryPage } from './pages/inventory/InventoryPage';
 import { OverviewPage } from './pages/overview/OverviewPage';
 import { SalesPage } from './pages/sales/SalesPage';
+import { StoresPage } from './pages/stores/StoresPage';
 import { sharedSearch } from './pages/useReportFilters';
 import { ErrorBoundary, StatusMessage } from './ui';
 
 const PAGES = [
   { path: '/', name: 'Overview', Page: OverviewPage },
   { path: '/sales', name: 'Sales', Page: SalesPage },
+  { path: '/stores', name: 'Stores', Page: StoresPage },
   { path: '/customers', name: 'Customers', Page: CustomersPage },
   { path: '/inventory', name: 'Inventory', Page: InventoryPage },
 ];

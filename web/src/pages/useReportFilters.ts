@@ -59,19 +59,24 @@ export function useUrlOption<Value extends string>(
 }
 
 /** A table's sort column and direction, changed together in one address update. */
-export function useUrlSort<Key extends string>(allowed: readonly Key[], fallback: Key) {
+export function useUrlSort<Key extends string>(
+  allowed: readonly Key[],
+  fallback: Key,
+  /** Address parameters, when a page has more than one sortable table. */
+  { column = 'sort', direction = 'order' } = {},
+) {
   const [parameters, setParameters] = useSearchParams();
   const sort: Sort = {
-    key: allowed.find((key) => key === parameters.get('sort')) ?? fallback,
-    direction: parameters.get('order') === 'ascending' ? 'ascending' : 'descending',
+    key: allowed.find((key) => key === parameters.get(column)) ?? fallback,
+    direction: parameters.get(direction) === 'ascending' ? 'ascending' : 'descending',
   };
 
   function setSort(next: Sort) {
     const updated = new URLSearchParams(parameters);
-    if (next.key === fallback) updated.delete('sort');
-    else updated.set('sort', next.key);
-    if (next.direction === 'descending') updated.delete('order');
-    else updated.set('order', next.direction);
+    if (next.key === fallback) updated.delete(column);
+    else updated.set(column, next.key);
+    if (next.direction === 'descending') updated.delete(direction);
+    else updated.set(direction, next.direction);
     setParameters(updated, { replace: true });
   }
 

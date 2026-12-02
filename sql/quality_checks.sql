@@ -107,6 +107,27 @@ WHERE (mart.orders, mart.units, mart.net_sales, mart.refunds)
       IS DISTINCT FROM (sold.orders, sold.units, sold.net_sales, returned.refunds)
 
 UNION ALL
+SELECT 'employee_mart_reconciles_to_facts', 'accuracy', 'critical', count(*)
+FROM (SELECT coalesce(sum(orders), 0) AS orders, coalesce(sum(units_sold), 0) AS units,
+             coalesce(sum(gross_sales), 0) AS gross_sales,
+             coalesce(sum(discounts), 0) AS discounts, coalesce(sum(net_sales), 0) AS net_sales
+      FROM analytics.daily_employee_sales) AS mart,
+     (SELECT count(DISTINCT (source_system, transaction_id)) AS orders,
+             coalesce(sum(quantity), 0) AS units, coalesce(sum(gross_amount), 0) AS gross_sales,
+             coalesce(sum(discount_amount), 0) AS discounts,
+             coalesce(sum(net_amount), 0) AS net_sales
+      FROM gold.fact_sales WHERE employee_key > 0) AS sold,
+     (SELECT coalesce(sum(gross_sales), 0) AS gross_sales, coalesce(sum(discounts), 0) AS discounts
+      FROM analytics.daily_store_performance) AS store_mart,
+     (SELECT coalesce(sum(gross_amount), 0) AS gross_sales,
+             coalesce(sum(discount_amount), 0) AS discounts
+      FROM gold.fact_sales) AS all_sales
+WHERE (mart.orders, mart.units, mart.gross_sales, mart.discounts, mart.net_sales)
+      IS DISTINCT FROM (sold.orders, sold.units, sold.gross_sales, sold.discounts, sold.net_sales)
+   OR (store_mart.gross_sales, store_mart.discounts)
+      IS DISTINCT FROM (all_sales.gross_sales, all_sales.discounts)
+
+UNION ALL
 SELECT 'reject_rate_above_5_percent', 'validity', 'critical',
        CASE WHEN rejected.bad > 0.05 * (received.total - rejected.superseded)
             THEN rejected.bad ELSE 0 END
