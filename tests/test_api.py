@@ -49,6 +49,10 @@ def inventory(client, **parameters):
     return report(client, "inventory", **parameters)
 
 
+def customers(client, **parameters):
+    return report(client, "customers", **parameters)
+
+
 def total(rows, measure):
     return sum(row["totals"][measure] for row in rows)
 
@@ -184,6 +188,7 @@ def test_a_month_cut_by_the_range_is_marked_partial(client):
     ("sales", {"start": FIRST, "end": LAST, "category": "Furniture"}),
     ("inventory", {"start": FIRST, "end": LAST, "category": "Furniture"}),
     ("sales", {"start": FIRST, "end": LAST, "grain": "week"}),
+    ("customers", {"start": FIRST, "end": LAST, "grain": "week"}),
     ("sales", {"start": FIRST, "end": LAST, "region": "x" * 51}),
 ])
 def test_invalid_requests_are_refused_in_one_error_shape(client, name, parameters):
@@ -310,6 +315,153 @@ def test_inventory_filters_limit_every_figure(client, loaded_warehouse):
     assert north["totals"]["items"] == items
     assert north["totals"]["inventory_value"] == pytest.approx(float(value), abs=0.001)
     assert {a["region"] for a in north["alerts"]} == {"North"}
+
+
+CUSTOMER_SEGMENTS = ["Champions", "Loyal", "Promising", "Needs attention", "At risk",
+                     "Hibernating"]
+IN_PERIOD = "f.date_key BETWEEN etl.date_key(%(start)s) AND etl.date_key(%(end)s)"
+
+
+def test_customer_totals_match_the_facts(client, loaded_warehouse):
+    result = customers(client)
+    totals = result["totals"]
+    window = {"start": date.fromisoformat(FIRST), "end": date.fromisoformat(LAST)}
+
+    active, orders, units, net_sales = loaded_warehouse.execute(f"""
+        SELECT count(DISTINCT c.customer_code),
+               count(DISTINCT (f.source_system, f.transaction_id)),
+               sum(f.quantity), sum(f.net_amount)
+        FROM gold.fact_sales AS f JOIN gold.dim_customer AS c USING (customer_key)
+        WHERE f.customer_key > 0 AND {IN_PERIOD}""", window).fetchone()
+    refunds = loaded_warehouse.execute(f"""
+        SELECT coalesce(sum(refund_amount), 0) FROM gold.fact_returns AS f
+        WHERE f.customer_key > 0 AND {IN_PERIOD}""", window).fetchone()[0]
+
+    assert (totals["active_customers"], totals["orders"], totals["units_sold"]) == (
+        active, orders, units)
+    assert totals["net_sales"] == pytest.approx(float(net_sales), abs=0.001)
+    assert totals["net_revenue"] == pytest.approx(float(net_sales - refunds), abs=0.001)
+    assert totals["average_order_value"] == pytest.approx(float(net_sales) / orders)
+    assert totals["orders_per_customer"] == pytest.approx(orders / active)
+
+
+def test_customer_groups_add_up_to_the_total(client):
+    result = customers(client)
+    totals = result["totals"]
+
+    assert [g["key"] for g in result["groups"]] == ["new", "returning"]
+    assert [g["key"] for g in result["frequency"]] == [
+        "1 order", "2 orders", "3 to 4 orders", "5 or more orders"]
+    for breakdown in ("groups", "frequency"):
+        for measure in ("active_customers", "orders", "net_revenue"):
+            assert total(result[breakdown], measure) == pytest.approx(
+                totals[measure]), f"{breakdown} {measure}"
+    assert totals["new_customers"] + totals["returning_customers"] == totals["active_customers"]
+    assert 0 < totals["new_customers"] < totals["active_customers"]
+    new = result["groups"][0]["totals"]
+    assert new["active_customers"] == totals["new_customers"]
+
+
+def test_new_customers_signed_up_inside_the_period(client, loaded_warehouse):
+    march = customers(client, start="2026-03-01", end=LAST)
+
+    expected = loaded_warehouse.execute("""
+        SELECT count(DISTINCT c.customer_code)
+        FROM gold.fact_sales AS f JOIN gold.dim_customer AS c USING (customer_key)
+        WHERE f.customer_key > 0 AND f.date_key >= 20260301
+          AND c.signup_date BETWEEN '2026-03-01' AND '2026-03-31'""").fetchone()[0]
+    assert march["totals"]["new_customers"] == expected
+
+
+def test_every_active_customer_is_in_exactly_one_segment(client, loaded_warehouse):
+    result = customers(client)
+
+    assert [s["segment"] for s in result["segments"]] == CUSTOMER_SEGMENTS
+    scored = loaded_warehouse.execute(
+        "SELECT count(*) FROM analytics.customer_rfm(%s)", [date.fromisoformat(LAST)]
+    ).fetchone()[0]
+    assert sum(s["customers"] for s in result["segments"]) == scored
+    assert scored >= result["totals"]["active_customers"]
+
+
+def test_rfm_scores_follow_the_customers_and_ties_share_a_score(loaded_warehouse):
+    rows = loaded_warehouse.execute("""
+        SELECT orders_12m, frequency_score, recency_days, recency_score, segment
+        FROM analytics.customer_rfm(%s)""", [date.fromisoformat(LAST)]).fetchall()
+
+    assert {score for _, score, *_ in rows} <= {1, 2, 3, 4, 5}
+    by_orders, by_recency = {}, {}
+    for orders, frequency_score, days, recency_score, _ in rows:
+        by_orders.setdefault(orders, set()).add(frequency_score)
+        by_recency.setdefault(days, set()).add(recency_score)
+    assert all(len(scores) == 1 for scores in by_orders.values())
+    assert all(len(scores) == 1 for scores in by_recency.values())
+    # More orders never scores lower; more recent never scores lower.
+    frequency = sorted((o, min(s)) for o, s in by_orders.items())
+    assert [s for _, s in frequency] == sorted(s for _, s in frequency)
+    recency = sorted(((-d, min(s)) for d, s in by_recency.items()))
+    assert [s for _, s in recency] == sorted(s for _, s in recency)
+    champions = [r for r in rows if r[4] == "Champions"]
+    assert all(r[1] >= 4 and r[3] >= 4 for r in champions)
+
+
+def test_top_customers_are_ranked_by_period_revenue(client, loaded_warehouse):
+    result = customers(client)
+    top = result["top_customers"]
+
+    revenue = [c["net_revenue"] for c in top]
+    assert revenue == sorted(revenue, reverse=True) and len(top) <= 50
+    best = top[0]
+    net, refunds = loaded_warehouse.execute("""
+        SELECT (SELECT sum(f.net_amount) FROM gold.fact_sales AS f
+                JOIN gold.dim_customer AS c USING (customer_key)
+                WHERE c.customer_code = %(code)s),
+               (SELECT coalesce(sum(r.refund_amount), 0) FROM gold.fact_returns AS r
+                JOIN gold.dim_customer AS c USING (customer_key)
+                WHERE c.customer_code = %(code)s)""", {"code": best["customer_code"]}).fetchone()
+    assert best["lifetime_value"] == pytest.approx(float(net - refunds), abs=0.001)
+    assert best["segment"] in CUSTOMER_SEGMENTS
+    assert "email" not in json.dumps(top).lower()
+
+
+def test_customer_report_says_how_many_orders_have_no_customer(client):
+    result = customers(client)
+
+    assert result["identified_orders"] == result["totals"]["orders"]
+    assert result["all_orders"] == overview(client)["totals"]["orders"]
+    assert result["identified_orders"] < result["all_orders"]
+
+
+def test_customer_trend_counts_each_customer_once_per_bucket(client, loaded_warehouse):
+    result = customers(client)
+
+    assert result["granularity"] == "month"
+    assert len(result["trend"]) == 3
+    march = result["trend"][-1]
+    expected = loaded_warehouse.execute("""
+        SELECT count(DISTINCT c.customer_code)
+        FROM gold.fact_sales AS f JOIN gold.dim_customer AS c USING (customer_key)
+        WHERE f.customer_key > 0 AND f.date_key BETWEEN 20260301 AND 20260331""").fetchone()[0]
+    assert march["active_customers"] == expected
+    assert all(p["new_customers"] <= p["active_customers"] for p in result["trend"])
+    assert all(p["comparison_active_customers"] is None for p in result["trend"])
+
+
+def test_customer_regions_split_the_customers_without_overlap(client):
+    everyone = customers(client)
+
+    regions = client.get("/api/dataset").json()["regions"]
+    split = [customers(client, region=r)["totals"]["active_customers"] for r in regions]
+    assert sum(split) == everyone["totals"]["active_customers"]
+    assert customers(client, region="North")["segments"] != everyone["segments"]
+
+
+def test_customer_comparison_is_the_same_report_for_the_earlier_period(client):
+    march = customers(client, start="2026-03-01", end=LAST, compare="previous_period")
+    earlier = customers(client, start="2026-01-29", end="2026-02-28", compare="previous_period")
+
+    assert march["comparison_totals"] == earlier["totals"]
+    assert march["granularity"] == "day"
 
 
 def test_empty_warehouse_reports_no_data(warehouse):

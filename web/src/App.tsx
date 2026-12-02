@@ -4,6 +4,7 @@ import type { ReportApi } from './api/api-client';
 import { useDataset } from './api/useReportQueries';
 import styles from './App.module.css';
 import { formatDate, formatTimestamp } from './lib/format-values';
+import { CustomersPage } from './pages/customers/CustomersPage';
 import { InventoryPage } from './pages/inventory/InventoryPage';
 import { OverviewPage } from './pages/overview/OverviewPage';
 import { SalesPage } from './pages/sales/SalesPage';
@@ -13,6 +14,7 @@ import { ErrorBoundary, StatusMessage } from './ui';
 const PAGES = [
   { path: '/', name: 'Overview', Page: OverviewPage },
   { path: '/sales', name: 'Sales', Page: SalesPage },
+  { path: '/customers', name: 'Customers', Page: CustomersPage },
   { path: '/inventory', name: 'Inventory', Page: InventoryPage },
 ];
 

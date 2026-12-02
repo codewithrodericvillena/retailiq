@@ -21,6 +21,16 @@ const DEFINITIONS = {
     + 'count. Low cover means a product sells through quickly; high cover means it moves slowly.',
   'Reorder point': 'The stock level at which an item is reordered. Items at or below it are alerts.',
   'Stock count': 'Stock is counted every Monday. A period shows the latest count inside it.',
+  'Active customer': 'A customer with at least one order in the period. Orders with no customer attached are not counted.',
+  'New customer': 'An active customer who signed up inside the selected period.',
+  'Returning customer': 'An active customer who signed up before the selected period.',
+  'Orders per customer': 'Orders divided by active customers.',
+  'Repeat customer rate': 'Active customers with two or more orders in the period, divided by active customers.',
+  'RFM segment':
+    'Each customer is scored 1 to 5 for recency (days since the last order) and frequency (orders '
+    + 'in the 12 months to the end of the period), against the other customers. Segments combine '
+    + 'the two scores; revenue is shown beside them.',
+  'Lifetime value': 'Net revenue from a customer from their first order in the data to the end of the period.',
 } as const;
 
 export type Term = keyof typeof DEFINITIONS;

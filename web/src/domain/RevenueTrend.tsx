@@ -2,18 +2,12 @@ import type { ReactNode } from 'react';
 
 import type { Grain, TrendPoint } from '../api/api-types';
 import {
-  CURRENCY_SYMBOL, formatCompactMoney, formatDate, formatMoney, formatMonth, formatShortDate,
-  formatWhole, formatYear, MISSING, relativeChange,
+  CURRENCY_SYMBOL, formatCompactMoney, formatMoney, formatWhole, MISSING, relativeChange,
 } from '../lib/format-values';
 import { DataTable, Delta, type Column } from '../ui';
+import { GRAINS } from './trend-grains';
 import { TrendSection } from './TrendSection';
 import styles from './TrendSection.module.css';
-
-const GRAINS = {
-  day: { title: 'Net revenue by day', unit: 'days', axis: formatShortDate, label: formatDate },
-  month: { title: 'Net revenue by month', unit: 'months', axis: formatMonth, label: formatMonth },
-  year: { title: 'Net revenue by year', unit: 'years', axis: formatYear, label: formatYear },
-} as const;
 
 type RevenueTrendProps = {
   trend: TrendPoint[];
@@ -29,7 +23,8 @@ export function RevenueTrend({
 }: RevenueTrendProps) {
   const hasComparison = trend.some((point) => point.comparison_net_revenue !== null);
   const hasPartial = trend.some((point) => point.is_partial);
-  const { title, unit, axis, label } = GRAINS[granularity];
+  const { by, unit, axis, label } = GRAINS[granularity];
+  const title = `Net revenue by ${by}`;
 
   return (
     <TrendSection

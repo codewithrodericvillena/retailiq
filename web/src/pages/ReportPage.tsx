@@ -29,6 +29,8 @@ type ReportPageProps<Report extends LoadedReport> = {
   emptyDescription?: (report: Report) => string;
   /** Replaces the line that states which dates the report covers. */
   scope?: (report: Report) => string;
+  /** Added to the end of the scope line. */
+  scopeNote?: (report: Report) => string;
   /** Filters that only this page offers. */
   extraFilters?: (dataset: Dataset) => ReactNode;
   children: (report: Report, context: ReportContext) => ReactNode;
@@ -54,7 +56,8 @@ export function ReportPage<Report extends LoadedReport>(properties: ReportPagePr
 }
 
 function FilteredReport<Report extends LoadedReport>({
-  dataset, title, extraKey = [], load, isEmpty, emptyDescription, scope, extraFilters, children,
+  dataset, title, extraKey = [], load, isEmpty, emptyDescription, scope, scopeNote, extraFilters,
+  children,
 }: ReportPageProps<Report> & { dataset: Dataset }) {
   const { filters, updateFilters, resetFilters, isFiltered } = useReportFilters();
   const { first_date: first, last_date: last, regions } = dataset;
@@ -137,7 +140,10 @@ function FilteredReport<Report extends LoadedReport>({
             </StatusMessage>
           ) : (
             <>
-              <p className={styles.scope}>{(scope ?? describeScope)(report.data)}</p>
+              <p className={styles.scope}>
+                {(scope ?? describeScope)(report.data)}
+                {scopeNote && ` ${scopeNote(report.data)}`}
+              </p>
               {children(report.data, { comparisonLabel })}
             </>
           )}
@@ -154,7 +160,7 @@ function FilteredReport<Report extends LoadedReport>({
 function describeScope({ period, comparison_period: compared }: LoadedReport): string {
   const selected = formatDateRange(period.start, period.end);
   return compared
-    ? `${selected}, compared with ${formatDateRange(compared.start, compared.end)}`
+    ? `${selected}, compared with ${formatDateRange(compared.start, compared.end)}.`
     : `${selected}. No complete earlier period is available to compare totals.`;
 }
 
