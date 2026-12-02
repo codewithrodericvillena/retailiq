@@ -25,6 +25,10 @@ type ReportPageProps<Report extends LoadedReport> = {
   extraKey?: readonly unknown[];
   load: (query: ReportQuery, signal: AbortSignal) => Promise<Report>;
   isEmpty: (report: Report) => boolean;
+  /** Replaces the sentence under "No activity for these filters". */
+  emptyDescription?: (report: Report) => string;
+  /** Replaces the line that states which dates the report covers. */
+  scope?: (report: Report) => string;
   /** Filters that only this page offers. */
   extraFilters?: (dataset: Dataset) => ReactNode;
   children: (report: Report, context: ReportContext) => ReactNode;
@@ -50,7 +54,7 @@ export function ReportPage<Report extends LoadedReport>(properties: ReportPagePr
 }
 
 function FilteredReport<Report extends LoadedReport>({
-  dataset, title, extraKey = [], load, isEmpty, extraFilters, children,
+  dataset, title, extraKey = [], load, isEmpty, emptyDescription, scope, extraFilters, children,
 }: ReportPageProps<Report> & { dataset: Dataset }) {
   const { filters, updateFilters, resetFilters, isFiltered } = useReportFilters();
   const { first_date: first, last_date: last, regions } = dataset;
@@ -126,12 +130,14 @@ function FilteredReport<Report extends LoadedReport>({
               title="No activity for these filters"
               action={<Button onClick={resetFilters}>Reset filters</Button>}
             >
-              There are no sales or returns between{' '}
-              {formatDateRange(report.data.period.start, report.data.period.end)}.
+              {emptyDescription
+                ? emptyDescription(report.data)
+                : `There are no sales or returns between ${
+                  formatDateRange(report.data.period.start, report.data.period.end)}.`}
             </StatusMessage>
           ) : (
             <>
-              <p className={styles.scope}>{describeScope(report.data)}</p>
+              <p className={styles.scope}>{(scope ?? describeScope)(report.data)}</p>
               {children(report.data, { comparisonLabel })}
             </>
           )}

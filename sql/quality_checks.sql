@@ -120,6 +120,14 @@ JOIN gold.fact_sales AS f USING (source_system, transaction_id, line_number)
 WHERE s.customer_code IS NOT NULL AND f.customer_key = -1
 
 UNION ALL
+-- A short count would understate stock on every inventory report that reads it.
+SELECT 'inventory_counts_are_complete', 'completeness', 'warning', count(*)
+FROM (SELECT count(*) AS items FROM gold.fact_inventory GROUP BY date_key) AS count_size
+WHERE items < (SELECT max(items)
+               FROM (SELECT count(*) AS items FROM gold.fact_inventory
+                     GROUP BY date_key) AS sizes)
+
+UNION ALL
 SELECT 'unresolved_employee_code', 'consistency', 'warning', count(*)
 FROM silver.sales_line AS s
 JOIN gold.fact_sales AS f USING (source_system, transaction_id, line_number)

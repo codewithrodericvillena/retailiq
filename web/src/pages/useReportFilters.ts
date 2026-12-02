@@ -11,7 +11,7 @@ export type ReportFilters = {
   customEnd: string;
   region: string | null;
   compare: Comparison;
-  /** Used by the sales page only. */
+  /** Used by the sales and inventory pages. */
   category: string | null;
 };
 

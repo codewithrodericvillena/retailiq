@@ -1,14 +1,13 @@
-import { lazy, Suspense, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
 import type { Grain, TrendPoint } from '../api/api-types';
 import {
-  CURRENCY_SYMBOL, formatDate, formatMonth, formatShortDate, formatWhole, formatYear,
-  MISSING, relativeChange,
+  CURRENCY_SYMBOL, formatCompactMoney, formatDate, formatMoney, formatMonth, formatShortDate,
+  formatWhole, formatYear, MISSING, relativeChange,
 } from '../lib/format-values';
-import { Button, DataTable, Delta, Section, type Column } from '../ui';
-import styles from './RevenueTrend.module.css';
-
-const TrendChart = lazy(() => import('./TrendChart'));
+import { DataTable, Delta, type Column } from '../ui';
+import { TrendSection } from './TrendSection';
+import styles from './TrendSection.module.css';
 
 const GRAINS = {
   day: { title: 'Net revenue by day', unit: 'days', axis: formatShortDate, label: formatDate },
@@ -28,24 +27,30 @@ type RevenueTrendProps = {
 export function RevenueTrend({
   trend, granularity, comparisonLabel, controls,
 }: RevenueTrendProps) {
-  const [isTableShown, setIsTableShown] = useState(false);
   const hasComparison = trend.some((point) => point.comparison_net_revenue !== null);
   const hasPartial = trend.some((point) => point.is_partial);
   const { title, unit, axis, label } = GRAINS[granularity];
 
   return (
-    <Section
+    <TrendSection
       title={title}
-      actions={
-        <div className={styles.actions}>
-          {controls}
-          <Button onClick={() => setIsTableShown(!isTableShown)}>
-            {isTableShown ? 'Show chart' : 'Show table'}
-          </Button>
-        </div>
-      }
-    >
-      {isTableShown ? (
+      controls={controls}
+      points={trend.map((point) => ({
+        date: point.period_start,
+        value: point.net_revenue,
+        comparison: point.comparison_net_revenue,
+        isPartial: point.is_partial,
+      }))}
+      comparisonLabel={comparisonLabel}
+      legend={{
+        selected: 'Selected period',
+        comparison: hasComparison ? comparisonLabel : undefined,
+      }}
+      formatAxis={axis}
+      formatLabel={label}
+      formatTick={formatCompactMoney}
+      formatValue={formatMoney}
+      table={
         <DataTable
           label="Revenue values"
           columns={trendColumns(label, hasComparison ? comparisonLabel : null)}
@@ -53,26 +58,8 @@ export function RevenueTrend({
           rowKey={(point) => point.period_start}
           isHeightLimited
         />
-      ) : (
-        <figure className={styles.figure}>
-          <ul className={styles.legend}>
-            <li className={styles.current}>Selected period</li>
-            {hasComparison && <li className={styles.comparison}>{comparisonLabel}</li>}
-          </ul>
-          {/* The box keeps its height while the chart code loads. */}
-          <div className={styles.plot}>
-            <Suspense fallback={<p role="status">Loading the chart…</p>}>
-              <TrendChart
-                trend={trend}
-                title={title}
-                comparisonLabel={comparisonLabel}
-                formatAxis={axis}
-                formatLabel={label}
-              />
-            </Suspense>
-          </div>
-        </figure>
-      )}
+      }
+    >
       {!hasComparison && (
         <p className={styles.note}>There is no earlier data to compare with this period.</p>
       )}
@@ -81,7 +68,7 @@ export function RevenueTrend({
           Partial {unit} (hollow points) include only the selected days, in both periods.
         </p>
       )}
-    </Section>
+    </TrendSection>
   );
 }
 

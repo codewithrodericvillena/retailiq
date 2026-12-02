@@ -117,7 +117,7 @@ file in the same run delivers again; recorded, and left out of the reject limit)
 | Severity | Checks |
 |----------|--------|
 | Critical, rolls back | One current version per dimension code; no overlapping version ranges; silver-to-gold reconciliation for sales, returns, payments and inventory; reporting mart equals the facts; returns not above the quantity or amount sold; rejects at most 5% of records received |
-| Warning, recorded | Payments differ from transaction total; unresolved customer or employee code; current customers without email |
+| Warning, recorded | Payments differ from transaction total; unresolved customer or employee code; current customers without email; a weekly stock count with fewer items than the largest count |
 
 ## Metric definitions
 
@@ -145,6 +145,29 @@ rows add up every version of a product and show its current name and category.
 
 Returns count on the date of the return, so a short period can contain returns of earlier sales.
 
+### Inventory definitions
+
+Stock is a position on a date, not a flow, so these figures are never summed across dates. The
+view `analytics.inventory_position` joins each weekly count in `fact_inventory` to its store and
+product versions and defines the stock rules once. It is a plain view, not a stored mart: reports
+read one count at a time through the fact table's primary key.
+
+| Metric | Definition |
+|--------|------------|
+| Count used | The latest weekly count on or before the end of the selected period. A period without a count of its own shows the earlier one, and says so |
+| Item | One product at one store or the online channel |
+| Inventory value | `sum(quantity_on_hand × unit_cost)`, at the cost in force on the count date |
+| Below reorder point | An item with `quantity_on_hand <= reorder_point` (the source's own reorder point) |
+| Out of stock | An item with `quantity_on_hand = 0` |
+| Weeks of cover | Units on hand ÷ (units sold in the 8 weeks before the count ÷ 8), from `daily_product_sales`. Null when nothing sold; shown as "No sales" for stock on hand |
+| Comparison | The count on or before the end of the comparison period, so only the key figures and breakdowns compare. The history chart has one line, because weekly counts do not fall on the same dates a year apart |
+
+Fast- and slow-moving products are read from weeks of cover, not given a label: any threshold
+would be a guess, and the generated data keeps cover between about one and seven weeks.
+`COVER_WEEKS` in `reporting.py` sets the eight weeks; the page definitions state the same number.
+Units sold join the stock rows by region and product, so a store that changed region between sale
+and count is counted in its region at the time of each.
+
 ### Comparisons
 
 | Choice | Compared with |
@@ -167,6 +190,7 @@ flowchart LR
 |------|---------|----------|
 | Executive overview | `/` | `GET /api/overview` |
 | Sales analytics | `/sales` | `GET /api/sales` (also takes `category` and `grain`) |
+| Inventory analytics | `/inventory` | `GET /api/inventory` (also takes `category`) |
 
 `GET /api/dataset` gives the date range, regions, categories and last load. Errors always have the
 shape `{"error": {"code", "message"}}`.
@@ -213,4 +237,6 @@ unit in the column header. See [design-review.md](design-review.md).
 - A back-dated master change does not re-point facts that are already loaded.
 - Schema scripts create missing objects but do not migrate existing tables (marts excepted).
 - A deletion in a source system is not detected.
+- Stock history is weekly, so the page cannot show a stock-out that began and ended between two
+  counts.
 - Master data is a full snapshot, so history is only as fine as the delivery frequency.

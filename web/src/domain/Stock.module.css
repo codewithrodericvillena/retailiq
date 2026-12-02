@@ -1,0 +1,5 @@
+/* A line of explanation above a stock table. */
+.hint {
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+}

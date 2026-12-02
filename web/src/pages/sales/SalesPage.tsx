@@ -91,7 +91,9 @@ export function SalesPage({ api }: { api: ReportApi }) {
                 'Net revenue', 'Gross sales', 'Units sold', 'Discount rate', 'Return rate',
                 'Gross margin', 'Share',
               ]}
-            />
+            >
+              Refunds and returned units count on the date of the return, not of the sale.
+            </MetricDefinitions>
           </>
         );
       }}

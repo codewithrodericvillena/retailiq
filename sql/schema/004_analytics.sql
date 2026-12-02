@@ -4,6 +4,7 @@
 -- is how a changed definition reaches an existing warehouse.
 CREATE SCHEMA IF NOT EXISTS analytics;
 
+DROP VIEW IF EXISTS analytics.inventory_position;
 DROP MATERIALIZED VIEW IF EXISTS analytics.daily_store_performance;
 DROP MATERIALIZED VIEW IF EXISTS analytics.daily_product_sales;
 
@@ -82,3 +83,19 @@ LEFT JOIN receipts AS r USING (date_key, store_key);
 
 CREATE UNIQUE INDEX daily_store_performance_key
     ON analytics.daily_store_performance (full_date, store_key);
+
+-- One row per weekly count, store and product, with the stock rules defined once. A plain view:
+-- a count is read for one date at a time through the fact table's primary key, so there is
+-- nothing to gain from storing it again. Category and region are those in force at the count.
+-- Items are store-product pairs; "below reorder" includes items exactly at their reorder point.
+CREATE VIEW analytics.inventory_position AS
+SELECT f.date_key, d.full_date AS snapshot_date,
+       f.store_key, s.store_code, s.store_name, s.region,
+       f.product_key, p.product_code, p.category,
+       f.quantity_on_hand, f.reorder_point, f.inventory_value,
+       f.quantity_on_hand <= f.reorder_point AS is_below_reorder,
+       f.quantity_on_hand = 0 AS is_out_of_stock
+FROM gold.fact_inventory AS f
+JOIN gold.dim_date AS d USING (date_key)
+JOIN gold.dim_store AS s USING (store_key)
+JOIN gold.dim_product AS p USING (product_key);

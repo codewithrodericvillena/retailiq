@@ -8,6 +8,8 @@ export type Column<Row> = {
   cell: (row: Row, position: number) => ReactNode;
   /** Columns with a sort value can be sorted when the table receives `onSortChange`. */
   sortValue?: (row: Row) => number | string;
+  /** Left-align a column of words; figures stay right-aligned. */
+  isText?: boolean;
 };
 
 export type Sort = { key: string; direction: 'ascending' | 'descending' };
@@ -45,7 +47,12 @@ export function DataTable<Row>({
               {columns.map((column) => {
                 const sorted = sort?.key === column.key ? sort.direction : undefined;
                 return (
-                  <th key={column.key} scope="col" aria-sort={sorted}>
+                  <th
+                    key={column.key}
+                    scope="col"
+                    aria-sort={sorted}
+                    className={column.isText ? styles.text : undefined}
+                  >
                     {onSortChange && column.sortValue ? (
                       <button
                         type="button"
@@ -73,7 +80,9 @@ export function DataTable<Row>({
                   return index === 0 ? (
                     <th key={column.key} scope="row">{content}</th>
                   ) : (
-                    <td key={column.key}>{content}</td>
+                    <td key={column.key} className={column.isText ? styles.text : undefined}>
+                      {content}
+                    </td>
                   );
                 })}
               </tr>
