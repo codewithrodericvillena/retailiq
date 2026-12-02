@@ -31,6 +31,11 @@ const DEFINITIONS = {
     + 'in the 12 months to the end of the period), against the other customers. Segments combine '
     + 'the two scores; revenue is shown beside them.',
   'Lifetime value': 'Net revenue from a customer from their first order in the data to the end of the period.',
+  'Trading days': 'Days on which a store had at least one order.',
+  'Revenue per day': 'Net revenue divided by trading days.',
+  'Similar stores': 'The stores of the same type: physical stores are compared with each other. The online channel has none.',
+  'Employee net sales': 'What an employee sold at the till, after discounts and before refunds, because a return does not record who made the sale.',
+  'Items per order': 'Units sold divided by orders.',
 } as const;
 
 export type Term = keyof typeof DEFINITIONS;
