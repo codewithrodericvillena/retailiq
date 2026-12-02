@@ -139,6 +139,74 @@ export type Inventory = {
   trend: StockCount[];
 };
 
+export type CustomerMetrics = {
+  active_customers: number;
+  new_customers: number;
+  returning_customers: number;
+  repeat_customers: number;
+  orders: number;
+  units_sold: number;
+  net_sales: number;
+  net_revenue: number;
+  orders_per_customer: number | null;
+  average_order_value: number | null;
+  repeat_rate: number | null;
+  revenue_per_customer: number | null;
+};
+
+/** A customer group (new or returning) or an order-count band. */
+export type CustomerGroup = {
+  key: string;
+  totals: CustomerMetrics;
+  comparison_totals: CustomerMetrics | null;
+};
+
+export type Segment = {
+  segment: string;
+  customers: number;
+  net_revenue_12m: number;
+  average_lifetime_value: number;
+  average_recency_days: number;
+  average_orders_12m: number;
+};
+
+export type TopCustomer = {
+  customer_code: string;
+  customer_name: string;
+  region: string;
+  orders: number;
+  net_revenue: number;
+  average_order_value: number | null;
+  last_order: string;
+  lifetime_value: number;
+  segment: string;
+};
+
+export type CustomerTrendPoint = {
+  period_start: string;
+  is_partial: boolean;
+  active_customers: number;
+  new_customers: number;
+  comparison_active_customers: number | null;
+  comparison_new_customers: number | null;
+};
+
+export type Customers = {
+  period: DateRange;
+  comparison_period: DateRange | null;
+  granularity: Grain;
+  totals: CustomerMetrics;
+  comparison_totals: CustomerMetrics | null;
+  groups: CustomerGroup[];
+  frequency: CustomerGroup[];
+  segments: Segment[];
+  top_customers: TopCustomer[];
+  /** Orders with a customer attached, against all orders; the rest are anonymous. */
+  identified_orders: number;
+  all_orders: number;
+  trend: CustomerTrendPoint[];
+};
+
 export type ReportQuery = DateRange & { compare: Comparison; region: string | null };
 
 export type InventoryQuery = ReportQuery & { category: string | null };

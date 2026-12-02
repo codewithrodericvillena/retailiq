@@ -116,7 +116,7 @@ file in the same run delivers again; recorded, and left out of the reject limit)
 
 | Severity | Checks |
 |----------|--------|
-| Critical, rolls back | One current version per dimension code; no overlapping version ranges; silver-to-gold reconciliation for sales, returns, payments and inventory; reporting mart equals the facts; returns not above the quantity or amount sold; rejects at most 5% of records received |
+| Critical, rolls back | One current version per dimension code; no overlapping version ranges; silver-to-gold reconciliation for sales, returns, payments and inventory; reporting marts (product, store and customer) equal the facts; returns not above the quantity or amount sold; rejects at most 5% of records received |
 | Warning, recorded | Payments differ from transaction total; unresolved customer or employee code; current customers without email; a weekly stock count with fewer items than the largest count |
 
 ## Metric definitions
@@ -168,6 +168,42 @@ would be a guess, and the generated data keeps cover between about one and seven
 Units sold join the stock rows by region and product, so a store that changed region between sale
 and count is counted in its region at the time of each.
 
+### Customer definitions
+
+`analytics.daily_customer_activity` has one row per day and identified customer (orders, units, net
+sales, refunds). The customer code is the identity, so a customer with several dimension versions
+is still one customer. Orders with no customer (`customer_key` −1) are left out, because they cannot
+be attributed to a person; the page states what share of orders that is. In the generated data it
+is about 46%.
+
+| Metric | Definition |
+|--------|------------|
+| Active customer | At least one order in the period |
+| New customer | An active customer who signed up inside the selected period (`signup_date`); the rest are returning. First purchase would be cut short by the date the data begins |
+| Orders per customer | Orders ÷ active customers |
+| Repeat customer rate | Active customers with two or more orders in the period ÷ active customers |
+| Lifetime value | Net revenue from the customer's first order in the data to the end of the period. Understated for customers who bought before the data begins |
+| Region | The customer's current region, so a customer belongs to one region |
+
+**RFM segments** are as at the end of the selected period and are defined only in
+`analytics.customer_rfm`. Recency is the days since the last order; frequency is orders, and
+monetary value is net revenue, in the 365 days ending that day. Recency and frequency are each
+scored 1 to 5 by position among the scored customers (`cume_dist`, so customers tied on a value
+share a score and the score never depends on row order). Segments come from the two scores:
+
+| Segment | Recency score | Frequency score |
+|---------|---------------|-----------------|
+| Champions | 4–5 | 4–5 |
+| Loyal | 3–5 | 3–5, not Champions |
+| Promising | 4–5 | 1–2 |
+| Needs attention | 3 | 1–2 |
+| At risk | 1–2 | 3–5 |
+| Hibernating | 1–2 | 1–2 |
+
+The score bands are conventional, not derived from the business, and scores are relative: the
+best 20% of customers always score 5. Monetary value is reported beside each segment rather than
+scored, because it follows frequency closely.
+
 ### Comparisons
 
 | Choice | Compared with |
@@ -190,6 +226,7 @@ flowchart LR
 |------|---------|----------|
 | Executive overview | `/` | `GET /api/overview` |
 | Sales analytics | `/sales` | `GET /api/sales` (also takes `category` and `grain`) |
+| Customer analytics | `/customers` | `GET /api/customers` (also takes `grain`) |
 | Inventory analytics | `/inventory` | `GET /api/inventory` (also takes `category`) |
 
 `GET /api/dataset` gives the date range, regions, categories and last load. Errors always have the
@@ -239,4 +276,10 @@ unit in the column header. See [design-review.md](design-review.md).
 - A deletion in a source system is not detected.
 - Stock history is weekly, so the page cannot show a stock-out that began and ended between two
   counts.
+- Customer figures cover only orders with a customer attached. A customer who signs up but does not
+  order is not counted, and a customer's region and signup date are the latest values.
+- The customer report takes about a second for a year of data on the development PC. It scores
+  RFM twice, once for segments and once for top customers; store the scores if that matters.
+- Names of customers are shown on the page (the data is generated); email addresses are not
+  selected by any report query.
 - Master data is a full snapshot, so history is only as fine as the delivery frequency.

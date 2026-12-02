@@ -4,7 +4,7 @@ import type { StockAlert } from '../api/api-types';
 import { formatWhole } from '../lib/format-values';
 import { Button, DataTable, Section, type Column } from '../ui';
 import rowStyles from './RowName.module.css';
-import styles from './Stock.module.css';
+import styles from './TableHint.module.css';
 import { formatCover } from './stock-cover';
 
 const TOP_COUNT = 10;

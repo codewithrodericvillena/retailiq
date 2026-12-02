@@ -11,6 +11,9 @@ const compactMoney = new Intl.NumberFormat(LOCALE, {
   style: 'currency', currency: CURRENCY, notation: 'compact', maximumFractionDigits: 1,
 });
 const whole = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 });
+const oneDecimal = new Intl.NumberFormat(LOCALE, {
+  minimumFractionDigits: 1, maximumFractionDigits: 1,
+});
 const percent = new Intl.NumberFormat(LOCALE, {
   style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1,
 });
@@ -31,6 +34,9 @@ export const formatExactMoney = (value: number | null) =>
   value === null ? MISSING : exactMoney.format(value);
 /** A whole number without a currency symbol, for table columns that name the unit once. */
 export const formatWhole = (value: number) => whole.format(value);
+/** A figure such as weeks of cover or orders per customer: one decimal place. */
+export const formatDecimal = (value: number | null) =>
+  value === null ? MISSING : oneDecimal.format(value);
 export const formatPercent = (value: number | null) =>
   value === null ? MISSING : percent.format(value);
 

@@ -4,7 +4,7 @@ import type { StockMember } from '../api/api-types';
 import { CURRENCY_SYMBOL, formatWhole } from '../lib/format-values';
 import { Button, DataTable, Section, type Column, type Sort } from '../ui';
 import rowStyles from './RowName.module.css';
-import styles from './Stock.module.css';
+import styles from './TableHint.module.css';
 import { coverSortValue, formatCover } from './stock-cover';
 
 const TOP_COUNT = 10;

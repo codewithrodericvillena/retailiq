@@ -49,6 +49,15 @@ Severity: **P1** breaks the experience or exposes data, **P2** noticeable, **P3*
 | Page tests failed at random on a busy machine, looking for content after one second | Test runs | Wait up to five seconds, as the rendering is slow in the test browser |
 | A chart written for revenue could not show stock | Own review of the page | The chart takes plain points and formatters; revenue and stock share it and its section |
 
+### Found while building the customer page
+
+| Finding | Found by | Fix |
+|---------|----------|-----|
+| Four navigation links were wider than a 320 to 375 px screen, so the page scrolled sideways | Browser overflow check | The links wrap onto a second row |
+| The coverage note ran on from the date range with no full stop | Browser screenshot | The date line ends with a full stop |
+| The segments table was 49 px wider than its box at 1440 px, hiding the last column | Browser check of every table | A revenue bar and long headings removed; the explanation moved to the line above |
+| The customer report took about a second | Query plans | Trend reads only the two periods it needs; the cost is mostly 50,000 customer-day rows and is listed under known limits |
+
 ## Measured results
 
 Measured on the development PC against two years of generated data.
@@ -65,6 +74,7 @@ Measured on the development PC against two years of generated data.
 | Warehouse data quality audit, sales lines | 17 of 17 checks pass |
 | Warehouse data quality audit, customers | 3 of 4: the 23 failures are invalid emails the pipeline blanks on purpose |
 | Warehouse data quality audit, stock counts | 9 of 9 checks pass (54,810 rows) |
+| Warehouse data quality audit, customer activity and RFM scores | 8 of 8 and 7 of 7 checks pass (53,093 and 2,442 rows) |
 | Dependency audit (`npm audit`, `pip-audit`) | No known vulnerabilities |
 
 ## Advice not followed
@@ -100,12 +110,12 @@ apply, as the server is written in Python.
 The critique and audit skills ask for scores from independent reviewers. This review had a single
 reviewer, so no scores are given.
 
-## Inventory page
+## Inventory and customer pages
 
-Built after this review, on the same design system. The review skills were not run again on it:
-the page was checked with the design anti-pattern detector (no findings, source and live page),
+Built after this review, on the same design system. The review skills were not run again on them:
+the pages were checked with the design anti-pattern detector (no findings, source and live page),
 the accessibility scan (no violations at 375, 768 and 1440 px), the data quality check runner and
-a browser pass of every control. A fresh critique and audit of the page is still to do.
+a browser pass of every control. A fresh critique and audit of these pages is still to do.
 
 ## Not checked
 
