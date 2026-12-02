@@ -36,9 +36,11 @@
   min-height: 3.5rem;
 }
 
+/* Four pages do not fit one row on the narrowest phones, so the links wrap. */
 .nav {
   display: flex;
-  gap: var(--space-6);
+  flex-wrap: wrap;
+  column-gap: var(--space-4);
 }
 
 .navLink {
@@ -75,6 +77,10 @@
   .bar,
   .content {
     padding-inline: var(--space-8);
+  }
+
+  .nav {
+    column-gap: var(--space-6);
   }
 
   .freshness {

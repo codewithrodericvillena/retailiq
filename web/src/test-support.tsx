@@ -6,7 +6,7 @@ import { BrowserRouter } from 'react-router';
 
 import type { ReportApi } from './api/api-client';
 import type {
-  Dataset, Inventory, Metrics, Overview, Sales, SalesMember, StockAlert, StockMember,
+  Customers, CustomerGroup, CustomerMetrics, Dataset, Inventory, Metrics, Overview, Sales, SalesMember, StockAlert, StockMember,
   StockMetrics,
 } from './api/api-types';
 
@@ -142,6 +142,72 @@ export const inventory: Inventory = {
   ],
 };
 
+const customerMetrics = (active: number, newCustomers: number, revenue: number): CustomerMetrics => ({
+  active_customers: active,
+  new_customers: newCustomers,
+  returning_customers: active - newCustomers,
+  repeat_customers: Math.round(active * 0.9),
+  orders: active * 4,
+  units_sold: active * 9,
+  net_sales: revenue * 1.05,
+  net_revenue: revenue,
+  orders_per_customer: 4,
+  average_order_value: revenue / (active * 4),
+  repeat_rate: 0.9,
+  revenue_per_customer: revenue / active,
+});
+
+const customerGroup = (key: string, active: number, newCustomers: number, revenue: number): CustomerGroup => ({
+  key,
+  totals: customerMetrics(active, newCustomers, revenue),
+  comparison_totals: customerMetrics(active - 5, newCustomers, revenue * 0.8),
+});
+
+export const customers: Customers = {
+  period: period.period,
+  comparison_period: period.comparison_period,
+  granularity: 'month',
+  totals: customerMetrics(100, 20, 10000),
+  comparison_totals: customerMetrics(80, 16, 8000),
+  groups: [customerGroup('new', 20, 20, 1500), customerGroup('returning', 80, 0, 8500)],
+  frequency: [
+    customerGroup('1 order', 10, 0, 500),
+    customerGroup('2 orders', 20, 0, 1500),
+    customerGroup('3 to 4 orders', 30, 0, 3000),
+    customerGroup('5 or more orders', 40, 0, 5000),
+  ],
+  segments: [
+    {
+      segment: 'Champions', customers: 30, net_revenue_12m: 6000, average_lifetime_value: 400,
+      average_recency_days: 5, average_orders_12m: 12,
+    },
+    {
+      segment: 'Hibernating', customers: 70, net_revenue_12m: 4000, average_lifetime_value: 90,
+      average_recency_days: 140, average_orders_12m: 1.5,
+    },
+  ],
+  top_customers: [
+    {
+      customer_code: 'C00001', customer_name: 'Ada Reyes', region: 'North', orders: 30,
+      net_revenue: 900, average_order_value: 30, last_order: '2026-11-28', lifetime_value: 2400,
+      segment: 'Champions',
+    },
+    {
+      customer_code: 'C00002', customer_name: 'Ben Cruz', region: 'South', orders: 12,
+      net_revenue: 700, average_order_value: 58.3, last_order: '2026-10-02', lifetime_value: 1100,
+      segment: 'Loyal',
+    },
+  ],
+  identified_orders: 400,
+  all_orders: 800,
+  trend: [
+    {
+      period_start: '2025-12-01', is_partial: false, active_customers: 60, new_customers: 8,
+      comparison_active_customers: 50, comparison_new_customers: 6,
+    },
+  ],
+};
+
 export function renderWithProviders(
   page: (api: ReportApi) => ReactNode,
   overrides: Partial<ReportApi> = {},
@@ -151,6 +217,7 @@ export function renderWithProviders(
     getOverview: async () => overview,
     getSales: async () => sales,
     getInventory: async () => inventory,
+    getCustomers: async () => customers,
     ...overrides,
   };
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
