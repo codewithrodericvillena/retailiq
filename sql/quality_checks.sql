@@ -94,6 +94,19 @@ WHERE (product_mart.net_sales, product_mart.refunds, product_mart.units_sold, pr
        sales.orders)
 
 UNION ALL
+SELECT 'customer_mart_reconciles_to_facts', 'accuracy', 'critical', count(*)
+FROM (SELECT coalesce(sum(orders), 0) AS orders, coalesce(sum(units_sold), 0) AS units,
+             coalesce(sum(net_sales), 0) AS net_sales, coalesce(sum(refunds), 0) AS refunds
+      FROM analytics.daily_customer_activity) AS mart,
+     (SELECT count(DISTINCT (source_system, transaction_id)) AS orders,
+             coalesce(sum(quantity), 0) AS units, coalesce(sum(net_amount), 0) AS net_sales
+      FROM gold.fact_sales WHERE customer_key > 0) AS sold,
+     (SELECT coalesce(sum(refund_amount), 0) AS refunds
+      FROM gold.fact_returns WHERE customer_key > 0) AS returned
+WHERE (mart.orders, mart.units, mart.net_sales, mart.refunds)
+      IS DISTINCT FROM (sold.orders, sold.units, sold.net_sales, returned.refunds)
+
+UNION ALL
 SELECT 'reject_rate_above_5_percent', 'validity', 'critical',
        CASE WHEN rejected.bad > 0.05 * (received.total - rejected.superseded)
             THEN rejected.bad ELSE 0 END

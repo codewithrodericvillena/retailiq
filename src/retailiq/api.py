@@ -178,6 +178,77 @@ class Inventory(BaseModel):
     trend: list[StockCount]
 
 
+class CustomerTrendPoint(BaseModel):
+    period_start: date
+    is_partial: bool
+    active_customers: int
+    new_customers: int
+    comparison_active_customers: int | None
+    comparison_new_customers: int | None
+
+
+class CustomerMetrics(BaseModel):
+    """Defaults describe a period with no active customers. Ratios are null when undefined."""
+
+    active_customers: int = 0
+    new_customers: int = 0
+    returning_customers: int = 0
+    repeat_customers: int = 0
+    orders: int = 0
+    units_sold: int = 0
+    net_sales: float = 0
+    net_revenue: float = 0
+    orders_per_customer: float | None = None
+    average_order_value: float | None = None
+    repeat_rate: float | None = None
+    revenue_per_customer: float | None = None
+
+
+class CustomerGroup(BaseModel):
+    """A customer group (new, returning) or an order-count band, with its comparison."""
+
+    key: str
+    totals: CustomerMetrics
+    comparison_totals: CustomerMetrics | None
+
+
+class Segment(BaseModel):
+    segment: str
+    customers: int
+    net_revenue_12m: float
+    average_lifetime_value: float
+    average_recency_days: float
+    average_orders_12m: float
+
+
+class TopCustomer(BaseModel):
+    customer_code: str
+    customer_name: str
+    region: str
+    orders: int
+    net_revenue: float
+    average_order_value: float | None
+    last_order: date
+    lifetime_value: float
+    segment: str
+
+
+class Customers(BaseModel):
+    period: Period
+    comparison_period: Period | None
+    granularity: reporting.Grain
+    totals: CustomerMetrics
+    comparison_totals: CustomerMetrics | None
+    groups: list[CustomerGroup]
+    frequency: list[CustomerGroup]
+    segments: list[Segment]
+    top_customers: list[TopCustomer]
+    # Orders with a customer attached, against all orders; the rest are anonymous.
+    identified_orders: int
+    all_orders: int
+    trend: list[CustomerTrendPoint]
+
+
 class ApiError(Exception):
     """A request the API refuses, with a message that is safe to show."""
 
@@ -302,6 +373,13 @@ def read_inventory(
 ) -> dict:
     check_category(connection, category)
     return _serialisable(reporting.inventory(connection, selection, category), StockMetrics)
+
+
+@app.get("/api/customers", response_model=Customers)
+def read_customers(
+    connection: Connection, selection: Selected, grain: reporting.Grain | None = None
+) -> dict:
+    return _serialisable(reporting.customers(connection, selection, grain), CustomerMetrics)
 
 
 def check_category(connection: psycopg.Connection, category: str | None) -> None:

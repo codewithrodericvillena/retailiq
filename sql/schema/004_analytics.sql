@@ -5,6 +5,8 @@
 CREATE SCHEMA IF NOT EXISTS analytics;
 
 DROP VIEW IF EXISTS analytics.inventory_position;
+DROP FUNCTION IF EXISTS analytics.customer_rfm(date, text);
+DROP MATERIALIZED VIEW IF EXISTS analytics.daily_customer_activity;
 DROP MATERIALIZED VIEW IF EXISTS analytics.daily_store_performance;
 DROP MATERIALIZED VIEW IF EXISTS analytics.daily_product_sales;
 
@@ -99,3 +101,96 @@ FROM gold.fact_inventory AS f
 JOIN gold.dim_date AS d USING (date_key)
 JOIN gold.dim_store AS s USING (store_key)
 JOIN gold.dim_product AS p USING (product_key);
+
+-- One row per day and identified customer. Orders with no customer (customer_key -1) are left
+-- out: they cannot be attributed to a person. A customer has one row per day however many
+-- dimension versions they have had, because the customer code is the identity. Returns are
+-- dated by the return, as in daily_product_sales, so a row can have refunds and no orders.
+CREATE MATERIALIZED VIEW analytics.daily_customer_activity AS
+WITH orders AS (
+    SELECT s.date_key, c.customer_code,
+           count(DISTINCT (s.source_system, s.transaction_id)) AS orders,
+           sum(s.quantity) AS units_sold,
+           sum(s.net_amount) AS net_sales
+    FROM gold.fact_sales AS s
+    JOIN gold.dim_customer AS c USING (customer_key)
+    WHERE s.customer_key > 0
+    GROUP BY s.date_key, c.customer_code
+),
+returned AS (
+    SELECT r.date_key, c.customer_code, sum(r.refund_amount) AS refunds
+    FROM gold.fact_returns AS r
+    JOIN gold.dim_customer AS c USING (customer_key)
+    WHERE r.customer_key > 0
+    GROUP BY r.date_key, c.customer_code
+)
+SELECT d.full_date, k.date_key, k.customer_code,
+       coalesce(o.orders, 0) AS orders,
+       coalesce(o.units_sold, 0) AS units_sold,
+       coalesce(o.net_sales, 0) AS net_sales,
+       coalesce(x.refunds, 0) AS refunds,
+       coalesce(o.net_sales, 0) - coalesce(x.refunds, 0) AS net_revenue
+FROM (SELECT date_key, customer_code FROM orders
+      UNION
+      SELECT date_key, customer_code FROM returned) AS k
+LEFT JOIN orders AS o USING (date_key, customer_code)
+LEFT JOIN returned AS x USING (date_key, customer_code)
+JOIN gold.dim_date AS d USING (date_key);
+
+CREATE UNIQUE INDEX daily_customer_activity_key
+    ON analytics.daily_customer_activity (full_date, customer_code);
+
+-- Customers as at a date, scored on recency, frequency and monetary value. Everything about
+-- RFM lives here: reports read segments from this function and add nothing of their own.
+--   Recency   days from the last order on or before the date to the date.
+--   Frequency orders in the 365 days ending on the date.
+--   Monetary  net revenue in those 365 days.
+-- Each is scored 1 (worst) to 5 (best) by position among the customers, so a score is relative to
+-- the customers who are scored. Customers tied on a value share one score. The segment comes
+-- from the recency and frequency scores only; monetary value is reported beside it.
+-- Customers are those with an order on or before the date. Region is the customer's current one.
+CREATE FUNCTION analytics.customer_rfm(as_of date, region_filter text DEFAULT NULL)
+RETURNS TABLE (
+    customer_code text, last_order date, recency_days integer, orders_12m integer,
+    net_revenue_12m numeric, lifetime_value numeric,
+    recency_score integer, frequency_score integer, segment text, segment_order integer
+)
+LANGUAGE sql STABLE AS $$
+    WITH per_customer AS (
+        SELECT a.customer_code,
+               max(a.full_date) FILTER (WHERE a.orders > 0) AS last_order,
+               coalesce(sum(a.orders) FILTER (WHERE a.full_date > as_of - 365), 0)::integer
+                   AS orders_12m,
+               coalesce(sum(a.net_revenue) FILTER (WHERE a.full_date > as_of - 365), 0)
+                   AS net_revenue_12m,
+               sum(a.net_revenue) AS lifetime_value
+        FROM analytics.daily_customer_activity AS a
+        JOIN gold.dim_customer AS c
+          ON c.customer_code = a.customer_code AND c.is_current
+        WHERE a.full_date <= as_of
+          AND (region_filter IS NULL OR c.region = region_filter)
+        GROUP BY a.customer_code
+    ),
+    scored AS (
+        SELECT p.*, as_of - p.last_order AS recency_days,
+               least(5, ceil(5 * cume_dist() OVER (ORDER BY (as_of - p.last_order) DESC)))::integer
+                   AS recency_score,
+               least(5, ceil(5 * cume_dist() OVER (ORDER BY p.orders_12m)))::integer
+                   AS frequency_score
+        FROM per_customer AS p
+        WHERE p.last_order IS NOT NULL
+    )
+    SELECT s.customer_code, s.last_order, s.recency_days, s.orders_12m, s.net_revenue_12m,
+           s.lifetime_value, s.recency_score, s.frequency_score, names.segment, names.segment_order
+    FROM (SELECT scored.*,
+                 CASE WHEN recency_score >= 4 AND frequency_score >= 4 THEN 1
+                      WHEN recency_score >= 3 AND frequency_score >= 3 THEN 2
+                      WHEN recency_score >= 4 THEN 3
+                      WHEN recency_score = 3 THEN 4
+                      WHEN frequency_score >= 3 THEN 5
+                      ELSE 6 END AS segment_order
+          FROM scored) AS s
+    JOIN (VALUES (1, 'Champions'), (2, 'Loyal'), (3, 'Promising'), (4, 'Needs attention'),
+                 (5, 'At risk'), (6, 'Hibernating')) AS names (segment_order, segment)
+      USING (segment_order)
+$$;

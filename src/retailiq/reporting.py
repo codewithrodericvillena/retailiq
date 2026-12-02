@@ -20,6 +20,9 @@ MAX_DAILY_TREND_DAYS = 62
 # definitions, so change both together.
 COVER_WEEKS = 8
 
+# The customer report lists this many top customers; the page shows ten and offers the rest.
+TOP_CUSTOMERS = 50
+
 
 @dataclass(frozen=True)
 class Period:
@@ -177,6 +180,56 @@ def inventory(
         "trend": _query(connection, "inventory_trend", {
             "start": selection.period.start, "end": selection.period.end,
             "region": selection.region, "category": category,
+        }),
+    }
+
+
+def customers(
+    connection: psycopg.Connection, selection: Selection, grain: Grain | None
+) -> dict:
+    """Active customers, new against returning, RFM segments and top customers.
+
+    Only orders with a customer attached count. Segments are as at the end of the period.
+    """
+    grain = grain or default_grain(selection.period)
+    rows = _query(connection, "customer_summary", _range_parameters(selection))
+    by_key = {(row["period"], row["breakdown"], row["member"]): row for row in rows}
+
+    def members(breakdown: str) -> list[dict]:
+        return [
+            {
+                "key": row["member"],
+                "totals": row,
+                "comparison_totals": by_key.get(("comparison", breakdown, row["member"])),
+            }
+            for row in rows
+            if row["period"] == "current" and row["breakdown"] == breakdown
+        ]
+
+    scope = {"region": selection.region}
+    coverage = _query(connection, "customer_coverage", {
+        "start": selection.period.start, "end": selection.period.end})[0]
+    return {
+        **_header(selection),
+        "granularity": grain,
+        "totals": by_key.get(("current", "total", "total")),
+        "comparison_totals": by_key.get(("comparison", "total", "total")),
+        "groups": members("group"),
+        "frequency": members("frequency"),
+        "segments": _query(connection, "customer_segments",
+                           {**scope, "as_of": selection.period.end}),
+        "top_customers": _query(connection, "top_customers", {
+            **scope, "start": selection.period.start, "end": selection.period.end,
+            "limit": TOP_CUSTOMERS}),
+        "identified_orders": coverage["identified_orders"],
+        "all_orders": coverage["all_orders"],
+        "trend": _query(connection, "customer_trend", {
+            "start": selection.period.start,
+            "end": selection.period.end,
+            "grain": grain,
+            "shift_by": comparison_period(selection.period, selection.comparison)[1],
+            "region": selection.region,
+            "first_date": selection.first_date,
         }),
     }
 
