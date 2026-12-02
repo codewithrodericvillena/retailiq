@@ -249,6 +249,95 @@ class Customers(BaseModel):
     trend: list[CustomerTrendPoint]
 
 
+class StoreMetrics(BaseModel):
+    """Defaults describe a period with no trading. Ratios are null when undefined."""
+
+    stores_trading: int = 0
+    trading_days: int = 0
+    net_revenue: float = 0
+    gross_profit: float = 0
+    gross_sales: float = 0
+    discounts: float = 0
+    net_sales: float = 0
+    orders: int = 0
+    gross_margin: float | None = None
+    average_order_value: float | None = None
+    discount_rate: float | None = None
+    return_rate: float | None = None
+    revenue_per_day: float | None = None
+    revenue_per_store: float | None = None
+
+
+class StoreMember(BaseModel):
+    key: str
+    store_name: str
+    region: str
+    store_type: str
+    revenue_share: float | None
+    # What the stores of the same type did, the store itself included.
+    peer_revenue_per_day: float | None
+    peer_gross_margin: float | None
+    peer_count: int
+    totals: StoreMetrics
+    comparison_totals: StoreMetrics | None
+
+
+class RegionMetrics(BaseModel):
+    stores_trading: int = 0
+    net_revenue: float = 0
+    gross_profit: float = 0
+    net_sales: float = 0
+    orders: int = 0
+    gross_margin: float | None = None
+    revenue_per_store: float | None = None
+    return_rate: float | None = None
+
+
+class RegionMember(BaseModel):
+    key: str
+    revenue_share: float | None
+    totals: RegionMetrics
+    comparison_totals: RegionMetrics | None
+
+
+class EmployeeSales(BaseModel):
+    employee_code: str
+    employee_name: str
+    job_title: str
+    store_code: str | None
+    store_name: str | None
+    orders: int
+    units_sold: int
+    net_sales: float
+    average_order_value: float | None
+    units_per_order: float | None
+    discount_rate: float | None
+    comparison_net_sales: float | None
+
+
+class StoreTrendPoint(BaseModel):
+    store_code: str
+    period_start: date
+    is_partial: bool
+    net_revenue: float
+    comparison_net_revenue: float | None
+
+
+class Stores(BaseModel):
+    period: Period
+    comparison_period: Period | None
+    granularity: reporting.Grain
+    totals: StoreMetrics
+    comparison_totals: StoreMetrics | None
+    stores: list[StoreMember]
+    regions: list[RegionMember]
+    employees: list[EmployeeSales]
+    # Net sales recorded against an employee, and all net sales; online has no cashier.
+    employee_net_sales: float
+    all_net_sales: float
+    trend: list[StoreTrendPoint]
+
+
 class ApiError(Exception):
     """A request the API refuses, with a message that is safe to show."""
 
@@ -380,6 +469,13 @@ def read_customers(
     connection: Connection, selection: Selected, grain: reporting.Grain | None = None
 ) -> dict:
     return _serialisable(reporting.customers(connection, selection, grain), CustomerMetrics)
+
+
+@app.get("/api/stores", response_model=Stores)
+def read_stores(
+    connection: Connection, selection: Selected, grain: reporting.Grain | None = None
+) -> dict:
+    return _serialisable(reporting.stores(connection, selection, grain), StoreMetrics)
 
 
 def check_category(connection: psycopg.Connection, category: str | None) -> None:

@@ -23,6 +23,9 @@ COVER_WEEKS = 8
 # The customer report lists this many top customers; the page shows ten and offers the rest.
 TOP_CUSTOMERS = 50
 
+# The store report lists this many employees, highest net sales first.
+EMPLOYEE_LIMIT = 100
+
 
 @dataclass(frozen=True)
 class Period:
@@ -224,6 +227,56 @@ def customers(
         "identified_orders": coverage["identified_orders"],
         "all_orders": coverage["all_orders"],
         "trend": _query(connection, "customer_trend", {
+            "start": selection.period.start,
+            "end": selection.period.end,
+            "grain": grain,
+            "shift_by": comparison_period(selection.period, selection.comparison)[1],
+            "region": selection.region,
+            "first_date": selection.first_date,
+        }),
+    }
+
+
+def stores(
+    connection: psycopg.Connection, selection: Selection, grain: Grain | None
+) -> dict:
+    """Branch comparison, regional performance, employee sales and a revenue trend per store."""
+    grain = grain or default_grain(selection.period)
+    parameters = _range_parameters(selection)
+    rows = _query(connection, "store_comparison", parameters)
+    by_key = {(row["period"], row["member"]): row for row in rows}
+    regions = _query(connection, "region_comparison", parameters)
+    earlier_regions = {row["region"]: row for row in regions if row["period"] == "comparison"}
+    coverage = _query(connection, "employee_coverage", {
+        "start": selection.period.start, "end": selection.period.end,
+        "region": selection.region})[0]
+    return {
+        **_header(selection),
+        "granularity": grain,
+        "totals": by_key.get(("current", "total")),
+        "comparison_totals": by_key.get(("comparison", "total")),
+        # Rows arrive ordered by revenue, which is the ranking order.
+        "stores": [
+            {
+                "key": row["member"],
+                **{field: row[field] for field in (
+                    "store_name", "region", "store_type", "revenue_share",
+                    "peer_revenue_per_day", "peer_gross_margin", "peer_count")},
+                "totals": row,
+                "comparison_totals": by_key.get(("comparison", row["member"])),
+            }
+            for row in rows if row["period"] == "current" and row["member"] != "total"
+        ],
+        "regions": [
+            {"key": row["region"], "revenue_share": row["revenue_share"], "totals": row,
+             "comparison_totals": earlier_regions.get(row["region"])}
+            for row in regions if row["period"] == "current"
+        ],
+        "employees": _query(connection, "employee_sales", {
+            **parameters, "limit": EMPLOYEE_LIMIT}),
+        "employee_net_sales": coverage["attributed_net_sales"],
+        "all_net_sales": coverage["all_net_sales"],
+        "trend": _query(connection, "store_trend", {
             "start": selection.period.start,
             "end": selection.period.end,
             "grain": grain,

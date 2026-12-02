@@ -116,7 +116,7 @@ file in the same run delivers again; recorded, and left out of the reject limit)
 
 | Severity | Checks |
 |----------|--------|
-| Critical, rolls back | One current version per dimension code; no overlapping version ranges; silver-to-gold reconciliation for sales, returns, payments and inventory; reporting marts (product, store and customer) equal the facts; returns not above the quantity or amount sold; rejects at most 5% of records received |
+| Critical, rolls back | One current version per dimension code; no overlapping version ranges; silver-to-gold reconciliation for sales, returns, payments and inventory; reporting marts (product, store, customer and employee) equal the facts; returns not above the quantity or amount sold; rejects at most 5% of records received |
 | Warning, recorded | Payments differ from transaction total; unresolved customer or employee code; current customers without email; a weekly stock count with fewer items than the largest count |
 
 ## Metric definitions
@@ -167,6 +167,29 @@ would be a guess, and the generated data keeps cover between about one and seven
 `COVER_WEEKS` in `reporting.py` sets the eight weeks; the page definitions state the same number.
 Units sold join the stock rows by region and product, so a store that changed region between sale
 and count is counted in its region at the time of each.
+
+### Store definitions
+
+`analytics.daily_store_performance` (one row per day and store) carries gross sales and discounts
+as well as the measures in the overview. `analytics.daily_employee_sales` has one row per day,
+employee and store: what a person sold at the till. The employee code is the identity and the
+store is where the sale happened, so a person who transfers has rows for both. Online orders have
+no cashier and are not in it; the page states what share of net sales is recorded against an
+employee (about 85% in the generated data).
+
+| Metric | Definition |
+|--------|------------|
+| Trading days | Days on which a store had at least one order |
+| Revenue per day | Net revenue ÷ trading days |
+| Similar stores | The stores of the same type in the selected scope. Physical stores are compared with each other; the online channel has none and shows "No similar stores" |
+| vs similar | Store revenue per day ÷ the similar stores' revenue per day (their total revenue ÷ their total trading days) − 1, the store itself included |
+| Revenue per store | Net revenue ÷ stores that traded |
+| Regional performance | Store figures grouped by the region of the store when the sale happened |
+| Employee net sales | `sum(net_amount)` of the employee's sales: after discounts, before refunds, because a return does not record who made the sale |
+| Main store | The store where the employee sold most in the period |
+
+Margins differ little between stores in the generated data because every store sells the same
+products at the same prices and costs, so "vs similar" is driven by volume.
 
 ### Customer definitions
 
@@ -226,6 +249,7 @@ flowchart LR
 |------|---------|----------|
 | Executive overview | `/` | `GET /api/overview` |
 | Sales analytics | `/sales` | `GET /api/sales` (also takes `category` and `grain`) |
+| Store performance | `/stores` | `GET /api/stores` (also takes `grain`) |
 | Customer analytics | `/customers` | `GET /api/customers` (also takes `grain`) |
 | Inventory analytics | `/inventory` | `GET /api/inventory` (also takes `category`) |
 
@@ -276,6 +300,8 @@ unit in the column header. See [design-review.md](design-review.md).
 - A deletion in a source system is not detected.
 - Stock history is weekly, so the page cannot show a stock-out that began and ended between two
   counts.
+- Employee sales cover only till sales, and the list stops at the 100 employees with the most
+  sales. A transfer between stores shows under the store where most was sold.
 - Customer figures cover only orders with a customer attached. A customer who signs up but does not
   order is not counted, and a customer's region and signup date are the latest values.
 - The customer report takes about a second for a year of data on the development PC. It scores

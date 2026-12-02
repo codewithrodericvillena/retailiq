@@ -207,6 +207,93 @@ export type Customers = {
   trend: CustomerTrendPoint[];
 };
 
+export type StoreMetrics = {
+  stores_trading: number;
+  trading_days: number;
+  net_revenue: number;
+  gross_profit: number;
+  gross_sales: number;
+  discounts: number;
+  net_sales: number;
+  orders: number;
+  gross_margin: number | null;
+  average_order_value: number | null;
+  discount_rate: number | null;
+  return_rate: number | null;
+  revenue_per_day: number | null;
+  revenue_per_store: number | null;
+};
+
+export type StoreMember = {
+  key: string;
+  store_name: string;
+  region: string;
+  store_type: string;
+  revenue_share: number | null;
+  /** What the stores of the same type did, the store itself included. */
+  peer_revenue_per_day: number | null;
+  peer_gross_margin: number | null;
+  peer_count: number;
+  totals: StoreMetrics;
+  comparison_totals: StoreMetrics | null;
+};
+
+export type RegionMetrics = {
+  stores_trading: number;
+  net_revenue: number;
+  gross_profit: number;
+  net_sales: number;
+  orders: number;
+  gross_margin: number | null;
+  revenue_per_store: number | null;
+  return_rate: number | null;
+};
+
+export type RegionMember = {
+  key: string;
+  revenue_share: number | null;
+  totals: RegionMetrics;
+  comparison_totals: RegionMetrics | null;
+};
+
+export type EmployeeSales = {
+  employee_code: string;
+  employee_name: string;
+  job_title: string;
+  store_code: string | null;
+  store_name: string | null;
+  orders: number;
+  units_sold: number;
+  net_sales: number;
+  average_order_value: number | null;
+  units_per_order: number | null;
+  discount_rate: number | null;
+  comparison_net_sales: number | null;
+};
+
+export type StoreTrendPoint = {
+  store_code: string;
+  period_start: string;
+  is_partial: boolean;
+  net_revenue: number;
+  comparison_net_revenue: number | null;
+};
+
+export type Stores = {
+  period: DateRange;
+  comparison_period: DateRange | null;
+  granularity: Grain;
+  totals: StoreMetrics;
+  comparison_totals: StoreMetrics | null;
+  stores: StoreMember[];
+  regions: RegionMember[];
+  employees: EmployeeSales[];
+  /** Net sales recorded against an employee, and all net sales; online has no cashier. */
+  employee_net_sales: number;
+  all_net_sales: number;
+  trend: StoreTrendPoint[];
+};
+
 export type ReportQuery = DateRange & { compare: Comparison; region: string | null };
 
 export type InventoryQuery = ReportQuery & { category: string | null };

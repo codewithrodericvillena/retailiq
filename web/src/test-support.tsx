@@ -6,8 +6,8 @@ import { BrowserRouter } from 'react-router';
 
 import type { ReportApi } from './api/api-client';
 import type {
-  Customers, CustomerGroup, CustomerMetrics, Dataset, Inventory, Metrics, Overview, Sales, SalesMember, StockAlert, StockMember,
-  StockMetrics,
+  Customers, CustomerGroup, CustomerMetrics, Dataset, EmployeeSales, Inventory, Metrics, Overview, Sales, SalesMember, StockAlert, StockMember,
+  StockMetrics, Stores, StoreMember, StoreMetrics,
 } from './api/api-types';
 
 export const dataset: Dataset = {
@@ -208,6 +208,92 @@ export const customers: Customers = {
   ],
 };
 
+const storeMetrics = (revenue: number, days: number): StoreMetrics => ({
+  stores_trading: 1,
+  trading_days: days,
+  net_revenue: revenue,
+  gross_profit: revenue / 3,
+  gross_sales: revenue * 1.1,
+  discounts: revenue * 0.02,
+  net_sales: revenue * 1.05,
+  orders: 40,
+  gross_margin: 0.33,
+  average_order_value: revenue / 40,
+  discount_rate: 0.02,
+  return_rate: 0.04,
+  revenue_per_day: revenue / days,
+  revenue_per_store: revenue,
+});
+
+const storeMember = (
+  key: string, name: string, type: string, revenue: number, peers: number,
+): StoreMember => ({
+  key,
+  store_name: name,
+  region: type === 'Online' ? 'Online' : 'North',
+  store_type: type,
+  revenue_share: revenue / 4000,
+  peer_revenue_per_day: type === 'Online' ? revenue / 365 : 2000 / 365,
+  peer_gross_margin: 0.33,
+  peer_count: peers,
+  totals: storeMetrics(revenue, 365),
+  comparison_totals: storeMetrics(revenue * 0.8, 365),
+});
+
+const employee = (code: string, name: string, sales: number): EmployeeSales => ({
+  employee_code: code,
+  employee_name: name,
+  job_title: 'Sales Associate',
+  store_code: 'S01',
+  store_name: 'Northgate',
+  orders: 50,
+  units_sold: 120,
+  net_sales: sales,
+  average_order_value: sales / 50,
+  units_per_order: 2.4,
+  discount_rate: 0.02,
+  comparison_net_sales: sales * 0.9,
+});
+
+export const stores: Stores = {
+  period: period.period,
+  comparison_period: period.comparison_period,
+  granularity: 'month',
+  totals: { ...storeMetrics(4000, 365), stores_trading: 3 },
+  comparison_totals: { ...storeMetrics(3200, 365), stores_trading: 3 },
+  // Northgate earns the most; Pinecrest sells the most per day among similar stores.
+  stores: [
+    storeMember('S01', 'Northgate', 'Physical', 1500, 2),
+    storeMember('ONLINE', 'Online', 'Online', 1400, 1),
+    storeMember('S02', 'Pinecrest', 'Physical', 1100, 2),
+  ],
+  regions: [
+    {
+      key: 'North', revenue_share: 0.65,
+      totals: { stores_trading: 2, net_revenue: 2600, gross_profit: 860, net_sales: 2700,
+        orders: 80, gross_margin: 0.33, revenue_per_store: 1300, return_rate: 0.04 },
+      comparison_totals: null,
+    },
+    {
+      key: 'Online', revenue_share: 0.35,
+      totals: { stores_trading: 1, net_revenue: 1400, gross_profit: 460, net_sales: 1450,
+        orders: 40, gross_margin: 0.33, revenue_per_store: 1400, return_rate: 0.04 },
+      comparison_totals: null,
+    },
+  ],
+  employees: [employee('E1', 'Ada Reyes', 900), employee('E2', 'Ben Cruz', 700)],
+  employee_net_sales: 1600,
+  all_net_sales: 4200,
+  trend: [
+    { store_code: 'S01', period_start: '2025-12-01', is_partial: false,
+      net_revenue: 120, comparison_net_revenue: 100 },
+    { store_code: 'ONLINE', period_start: '2025-12-01', is_partial: false,
+      net_revenue: 110, comparison_net_revenue: 90 },
+    { store_code: 'S02', period_start: '2025-12-01', is_partial: false,
+      net_revenue: 90, comparison_net_revenue: 80 },
+  ],
+};
+
 export function renderWithProviders(
   page: (api: ReportApi) => ReactNode,
   overrides: Partial<ReportApi> = {},
@@ -218,6 +304,7 @@ export function renderWithProviders(
     getSales: async () => sales,
     getInventory: async () => inventory,
     getCustomers: async () => customers,
+    getStores: async () => stores,
     ...overrides,
   };
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
