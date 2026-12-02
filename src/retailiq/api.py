@@ -119,6 +119,65 @@ class Sales(Report):
     products: list[SalesMember]
 
 
+class StockMetrics(BaseModel):
+    """Stock at one count. Items are store-product pairs; cover is null without recent sales."""
+
+    items: int = 0
+    units_on_hand: int = 0
+    inventory_value: float = 0
+    items_below_reorder: int = 0
+    items_out_of_stock: int = 0
+    units_sold: int = 0
+    weeks_of_cover: float | None = None
+
+
+class StockMember(BaseModel):
+    """One category, region or product."""
+
+    key: str
+    name: str
+    category: str | None
+    totals: StockMetrics
+    comparison_totals: StockMetrics | None
+
+
+class StockAlert(BaseModel):
+    store_code: str
+    store_name: str
+    region: str
+    product_code: str
+    product_name: str
+    category: str
+    quantity_on_hand: int
+    reorder_point: int
+    is_out_of_stock: bool
+    units_sold: int
+    weeks_of_cover: float | None
+
+
+class StockCount(BaseModel):
+    snapshot_date: date
+    inventory_value: float
+    units_on_hand: int
+    items_below_reorder: int
+
+
+class Inventory(BaseModel):
+    period: Period
+    comparison_period: Period | None
+    # Null when the data has no count on or before the end of the period.
+    as_of: date | None
+    comparison_as_of: date | None
+    cover_weeks: int
+    totals: StockMetrics
+    comparison_totals: StockMetrics | None
+    categories: list[StockMember]
+    regions: list[StockMember]
+    products: list[StockMember]
+    alerts: list[StockAlert]
+    trend: list[StockCount]
+
+
 class ApiError(Exception):
     """A request the API refuses, with a message that is safe to show."""
 
@@ -233,9 +292,21 @@ def read_sales(
     category: ShortText = None,
     grain: reporting.Grain | None = None,
 ) -> dict:
+    check_category(connection, category)
+    return _serialisable(reporting.sales(connection, selection, category, grain), SalesMetrics)
+
+
+@app.get("/api/inventory", response_model=Inventory)
+def read_inventory(
+    connection: Connection, selection: Selected, category: ShortText = None
+) -> dict:
+    check_category(connection, category)
+    return _serialisable(reporting.inventory(connection, selection, category), StockMetrics)
+
+
+def check_category(connection: psycopg.Connection, category: str | None) -> None:
     if category is not None and category not in reporting.dataset(connection)["categories"]:
         raise ApiError(422, "unknown_category", "Unknown category.")
-    return _serialisable(reporting.sales(connection, selection, category, grain), SalesMetrics)
 
 
 def _serialisable(report: dict, metrics: type[BaseModel]) -> dict:

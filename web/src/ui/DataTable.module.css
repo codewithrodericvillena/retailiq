@@ -42,6 +42,10 @@
   white-space: nowrap;
 }
 
+.table .text {
+  text-align: left;
+}
+
 .table thead th {
   position: sticky;
   top: 0;

@@ -28,7 +28,9 @@ export function OverviewPage({ api }: { api: ReportApi }) {
               'Net revenue', 'Gross profit', 'Gross margin', 'Orders', 'Average order value',
               'Return rate',
             ]}
-          />
+          >
+            Refunds and returned units count on the date of the return, not of the sale.
+          </MetricDefinitions>
         </>
       )}
     </ReportPage>
