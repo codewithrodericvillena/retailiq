@@ -1,5 +1,5 @@
 -- Schema changes to existing tables are not migrated: IF NOT EXISTS only creates what is missing.
--- shortcut: no migration tool, add one (or dbt) once a deployed warehouse must keep data across changes.
+-- Known limit: no migration tool, add one (or dbt) once a deployed warehouse must keep data across changes.
 
 CREATE SCHEMA IF NOT EXISTS etl;
 CREATE SCHEMA IF NOT EXISTS bronze;

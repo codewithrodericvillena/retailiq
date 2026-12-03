@@ -19,7 +19,7 @@ FROM (
 CROSS JOIN LATERAL generate_series(first_day, last_day, interval '1 day') AS day
 ON CONFLICT (date_key) DO NOTHING;
 
--- shortcut: facts keep the dimension key resolved at load time; a back-dated master change
+-- Known limit: facts keep the dimension key resolved at load time; a back-dated master change
 -- does not re-point already loaded facts. Reprocess the affected files if that ever happens.
 INSERT INTO gold.dim_product
     (product_code, product_name, category, subcategory, brand, unit_price, unit_cost,

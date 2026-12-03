@@ -428,7 +428,7 @@ class ApiError(Exception):
 
 def get_connection() -> Iterator[psycopg.Connection]:
     """One read-only snapshot per request, so every figure on a page agrees."""
-    # shortcut: a new connection per request; add a pool when several people use it at once.
+    # Known limit: a new connection per request; add a pool when several people use it at once.
     with database.connect() as connection:
         connection.read_only = True
         connection.isolation_level = psycopg.IsolationLevel.REPEATABLE_READ
