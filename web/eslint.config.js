@@ -4,7 +4,8 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist'] },
+  { ignores: ['dist', 'dist-demo', 'snapshot-data'] },
+  { files: ['scripts/**/*.mjs'], languageOptions: { globals: { console: 'readonly', fetch: 'readonly', Response: 'readonly', URLSearchParams: 'readonly', setTimeout: 'readonly' } } },
   js.configs.recommended,
   ...tseslint.configs.strict,
   reactHooks.configs.flat.recommended,

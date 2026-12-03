@@ -8,3 +8,5 @@ node_modules/
 web/dist/
 *.tsbuildinfo
 logs/
+web/dist-demo/
+web/snapshot-data/

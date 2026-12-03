@@ -4,6 +4,7 @@ import { NavLink, Route, Routes, useLocation, useSearchParams } from 'react-rout
 import type { ReportApi } from './api/api-client';
 import { useDataset } from './api/useReportQueries';
 import styles from './App.module.css';
+import { IS_DEMO } from './lib/build-mode';
 import { formatDate, formatTimestamp } from './lib/format-values';
 import { CustomersPage } from './pages/customers/CustomersPage';
 import { FinancePage } from './pages/finance/FinancePage';
@@ -47,7 +48,12 @@ export function App({ api }: { api: ReportApi }) {
       <header className={styles.header}>
         <div className={styles.bar}>
           <NavLink to={{ pathname: '/', search }} className={styles.brand}>
-            <img src="/retailiq-wordmark.png" alt="RetailIQ home" width={149} height={28} />
+            <img
+              src={`${import.meta.env.BASE_URL}retailiq-wordmark.png`}
+              alt="RetailIQ home"
+              width={149}
+              height={28}
+            />
           </NavLink>
           <nav aria-label="Main" className={styles.nav}>
             {PAGES.map(({ path, name }) => (
@@ -60,6 +66,7 @@ export function App({ api }: { api: ReportApi }) {
             <p className={styles.freshness}>
               Data through <strong>{formatDate(dataset.last_date)}</strong>
               {dataset.last_loaded_at && ` · loaded ${formatTimestamp(dataset.last_loaded_at)}`}
+              {IS_DEMO && ' · saved demo'}
             </p>
           )}
         </div>
