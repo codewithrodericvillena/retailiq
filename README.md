@@ -19,6 +19,7 @@ and a star schema.
 | Web dashboard: executive overview, sales, store, customer, inventory and financial analytics | Built |
 | Scheduled loading (`run`) and health checks (`status`) | Built |
 | Continuous integration (tests on every pull request) | Built |
+| Public demo on GitHub Pages, from saved reports | Built |
 | Power BI report, dbt, Airflow, Docker | Planned |
 
 The data is generated, not real, and priced in Philippine pesos. The generator also injects bad
@@ -93,6 +94,27 @@ The server listens on this computer only. It has no sign-in, so do not expose it
 
 For front-end development, keep `serve` running and start `npm run dev` in `web`; Vite serves the
 app with live reload and forwards `/api` to port 8000.
+
+## Public demo
+
+**https://codewithrodericvillena.github.io/retailiq/**
+
+GitHub Pages cannot run PostgreSQL or the report API, so the demo is a snapshot: every report the
+dashboard can show is saved as a JSON file, and the demo reads those files in place of the API.
+The figures are the warehouse's own, taken from the real reports, not typed in. Custom dates are
+left out, because a date range cannot be saved in advance. Any other combination of filters is
+saved. To refresh the demo after new data is loaded:
+
+```powershell
+.venv\Scripts\python.exe -m retailiq serve      # leave running
+cd web
+npm run snapshot                                # all 2,341 report files; safe to stop and repeat
+npm run build:demo                              # dist-demo, ready to publish
+```
+
+`npm run snapshot` skips files that already exist, so delete `web/snapshot-data` first to
+replace them. Publish `web/dist-demo` as the root of the `gh-pages` branch. The demo costs nothing
+to host: it is static files on a public repository.
 
 ## Run on a schedule
 

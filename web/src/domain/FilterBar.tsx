@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 
 import type { Comparison, DateRange } from '../api/api-types';
-import { PERIOD_PRESETS, type PeriodPreset } from '../lib/report-periods';
+import { IS_DEMO } from '../lib/build-mode';
+import { FIXED_PRESETS, PERIOD_PRESETS, type PeriodPreset } from '../lib/report-periods';
 import { Button, DateField, SelectField } from '../ui';
 import styles from './FilterBar.module.css';
 
@@ -42,7 +43,7 @@ export function FilterBar({
       <SelectField
         label="Period"
         value={preset}
-        options={PERIOD_PRESETS}
+        options={IS_DEMO ? FIXED_PRESETS : PERIOD_PRESETS}
         onValueChange={(value) => {
           const chosen = PERIOD_PRESETS.find((option) => option.value === value);
           if (chosen) onPresetChange(chosen.value);

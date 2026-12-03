@@ -11,6 +11,12 @@ export const PERIOD_PRESETS = [
 
 export type PeriodPreset = (typeof PERIOD_PRESETS)[number]['value'];
 
+/** Presets whose dates are known in advance. A static demo cannot hold custom dates. */
+export const FIXED_PRESETS = PERIOD_PRESETS.filter(
+  (preset): preset is Exclude<(typeof PERIOD_PRESETS)[number], { value: 'custom' }> =>
+    preset.value !== 'custom',
+);
+
 /**
  * Presets count back from the newest data, not from today, so they never come out empty
  * just because the last load is old. The result is clipped to the available data.
